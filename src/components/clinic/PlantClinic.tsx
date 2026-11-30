@@ -14,6 +14,7 @@ import {
 } from '@/lib/plantSearch';
 import { PlantDetailModal } from '@/components/clinic/PlantDetailModal';
 import { PlantTriageModal } from '@/components/clinic/PlantTriageModal';
+import { PlantPhotoAnalyzer } from '@/components/clinic/PlantPhotoAnalyzer';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
 import { 
   HeartHandshake, 
@@ -269,6 +270,11 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
             </div>
           </div>
         </div>
+
+        {/* ======================================================== */}
+        {/* GEMINI AI PLANT PHOTO IDENTIFICATION & DIAGNOSIS         */}
+        {/* ======================================================== */}
+        <PlantPhotoAnalyzer onFallbackToTriage={() => launchTriageForPlant()} />
 
         {/* ======================================================== */}
         {/* 3D ORCHID INTERACTIVE BOTANICAL ENTRANCE                */}
