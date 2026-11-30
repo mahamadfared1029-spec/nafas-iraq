@@ -138,8 +138,8 @@ serve(async (req) => {
       );
     }
 
-    // 4. Call Gemini API (gemini-4-hydrogen)
-    const client = new GoogleGenAI({ apiKey: geminiApiKey });
+    // 4. Call Gemini API (gemini-4-hydrogen on v1beta for image input support)
+    const client = new GoogleGenAI({ apiKey: geminiApiKey, apiVersion: 'v1beta' });
 
     const systemInstruction = `أنت خبير نباتي وزراعي متخصص في نباتات العراق وبلاد الرافدين لصالح «صيدلية نَفَس النباتية».
 مهمتك تحليل صورة النبات المرفقة وتقديم تشخيص دقيق وآمن بيئياً باللغة العربية الفصحى المبسطة.
