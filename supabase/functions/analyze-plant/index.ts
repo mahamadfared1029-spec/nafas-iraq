@@ -1,12 +1,14 @@
 // NAFAS | نَفَس — Supabase Edge Function: analyze-plant
 // Server-side Multimodal Plant Identification & Disease Diagnosis via Gemini API
-// Owns GEMINI_API_KEY privately on the server; never exposed to client bundles.
+// Enforces authenticated user check + daily per-user quota (5 scans/day) and keeps GEMINI_API_KEY private on server.
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GoogleGenAI } from 'npm:@google/genai@^3.5.0';
 import { corsHeaders } from '../_shared/cors.ts';
 
 const MAX_IMAGE_BASE64_LENGTH = 6 * 1024 * 1024; // ~4.5MB decoded
+const MAX_DAILY_SCANS_PER_USER = 5;
 
 interface AnalyzePlantRequest {
   imageBase64?: string;
@@ -27,7 +29,11 @@ serve(async (req) => {
   }
 
   try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY') || '';
+
     if (!geminiApiKey) {
       return new Response(
         JSON.stringify({
@@ -38,6 +44,81 @@ serve(async (req) => {
       );
     }
 
+    // 1. Require authenticated Supabase user to prevent anonymous quota drain
+    const authHeader = req.headers.get('Authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.replace('Bearer ', '').trim() : '';
+    if (!token || !supabaseUrl || !supabaseAnonKey) {
+      return new Response(
+        JSON.stringify({
+          error: 'AUTH_REQUIRED',
+          message: 'يرجى تسجيل الدخول بحسابك لاستخدام تشخيص الصور بالذكاء الاصطناعي.',
+        }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false },
+    });
+    const { data: { user }, error: authErr } = await userClient.auth.getUser();
+    if (authErr || !user) {
+      return new Response(
+        JSON.stringify({
+          error: 'AUTH_REQUIRED',
+          message: 'انتهت جلسة الدخول أو غير صالحة. يرجى تسجيل الدخول مجدداً.',
+        }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // 2. Enforce daily per-user quota (5 scans/day) when service key & table are available
+    let remainingToday = MAX_DAILY_SCANS_PER_USER;
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const adminClient = supabaseServiceKey
+      ? createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } })
+      : null;
+
+    if (adminClient) {
+      try {
+        const { data: usageRow, error: usageErr } = await adminClient
+          .from('plant_ai_usage')
+          .select('request_count')
+          .eq('user_id', user.id)
+          .eq('usage_date', todayUtc)
+          .maybeSingle();
+
+        if (!usageErr) {
+          const currentCount = usageRow?.request_count || 0;
+          if (currentCount >= MAX_DAILY_SCANS_PER_USER) {
+            return new Response(
+              JSON.stringify({
+                error: 'QUOTA_EXCEEDED',
+                remainingToday: 0,
+                message: `وصلت إلى الحد اليومي المسموح (${MAX_DAILY_SCANS_PER_USER} فحوصات يومياً). يمكنك المحاولة غداً أو استخدام الفحص الموجّه بالأعراض.`,
+              }),
+              { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+
+          const nextCount = currentCount + 1;
+          await adminClient.from('plant_ai_usage').upsert(
+            {
+              user_id: user.id,
+              usage_date: todayUtc,
+              request_count: nextCount,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,usage_date' }
+          );
+          remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - nextCount);
+        }
+      } catch {
+        // Proceed gracefully if quota table is not yet migrated
+      }
+    }
+
+    // 3. Validate image payload
     const body = (await req.json()) as AnalyzePlantRequest;
     const rawBase64 = (body.imageBase64 || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
     const mimeType = body.mimeType && body.mimeType.startsWith('image/') ? body.mimeType : 'image/jpeg';
@@ -57,6 +138,7 @@ serve(async (req) => {
       );
     }
 
+    // 4. Call Gemini API (gemini-4-hydrogen)
     const client = new GoogleGenAI({ apiKey: geminiApiKey });
 
     const systemInstruction = `أنت خبير نباتي وزراعي متخصص في نباتات العراق وبلاد الرافدين لصالح «صيدلية نَفَس النباتية».
@@ -113,17 +195,21 @@ serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, diagnosis: parsed }),
+      JSON.stringify({ ok: true, remainingToday, diagnosis: parsed }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
-  } catch (err) {
+  } catch (err: any) {
     console.error('analyze-plant error:', err);
+    const status = err?.status === 429 ? 429 : 500;
     return new Response(
       JSON.stringify({
-        error: 'ANALYSIS_FAILED',
-        message: 'تعذّر تحليل الصورة حالياً. يرجى المحاولة مجدداً أو استخدام الفحص الموجّه بالأعراض.',
+        error: status === 429 ? 'RATE_LIMITED' : 'ANALYSIS_FAILED',
+        message:
+          status === 429
+            ? 'الخدمة تشهد ضغطاً عالياً الآن، يرجى المحاولة بعد دقيقة أو استخدام الفحص الموجّه بالأعراض.'
+            : 'تعذّر تحليل الصورة حالياً. يرجى المحاولة مجدداً أو استخدام الفحص الموجّه بالأعراض.',
       }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
 });

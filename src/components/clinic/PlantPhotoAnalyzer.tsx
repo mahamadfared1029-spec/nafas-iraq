@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
+import React, { useState, useRef, useEffect } from 'react';
+import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { nafasAuth } from '@/lib/auth/authService';
 import {
   Camera,
   Sparkles,
@@ -79,7 +80,16 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<PlantAiDiagnosis | null>(null);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [remainingToday, setRemainingToday] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const unsub = nafasAuth.onAuthStateChange((session) => {
+      setIsSignedIn(Boolean(session?.user?.id));
+    });
+    return unsub;
+  }, []);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -123,12 +133,22 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
     setDiagnosis(null);
 
     try {
+      const supabase = getSupabaseClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+
+      if (!accessToken) {
+        setError('يرجى تسجيل الدخول بحسابك لاستخدام تشخيص الصور بالذكاء الاصطناعي (5 فحوصات يومياً لكل عضو).');
+        setAnalyzing(false);
+        return;
+      }
+
       const res = await fetch(`${supabaseUrl}/functions/v1/analyze-plant`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           imageBase64,
@@ -138,6 +158,9 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
       });
 
       const data = await res.json().catch(() => ({}));
+      if (typeof data?.remainingToday === 'number') {
+        setRemainingToday(data.remainingToday);
+      }
       if (!res.ok || !data?.diagnosis) {
         if (res.status === 404 || data?.error === 'GEMINI_NOT_CONFIGURED') {
           setError(
@@ -173,10 +196,20 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
                 <Sparkles className="w-3 h-3 text-purple-700" />
                 <span>مدعوم بـ Gemini</span>
               </span>
+              {remainingToday !== null && (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
+                  متبقي اليوم: {remainingToday} / 5
+                </span>
+              )}
             </div>
             <p className="text-xs text-nafas-neutral-slate mt-0.5">
-              أرسل صورة واضحة للورقة أو الساق أو الزهرة لتحديد اسم النبات أو تشخيص مرضه واقتراح علاج آمن.
+              أرسل صورة واضحة للورقة أو الساق أو الزهرة لتحديد اسم النبات أو تشخيص مرضه واقتراح علاج آمن (5 فحوصات يومياً لكل عضو).
             </p>
+            {!isSignedIn && (
+              <p className="text-[11px] font-bold text-amber-800 mt-1">
+                ملاحظة: يتطلب الفحص بالصور تسجيل الدخول بحسابك لحماية حصة الذكاء الاصطناعي.
+              </p>
+            )}
           </div>
         </div>
       </div>
