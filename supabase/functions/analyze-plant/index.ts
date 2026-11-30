@@ -4,7 +4,6 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { GoogleGenAI } from 'npm:@google/genai@^3.5.0';
 import { corsHeaders } from '../_shared/cors.ts';
 
 const MAX_IMAGE_BASE64_LENGTH = 6 * 1024 * 1024; // ~4.5MB decoded
@@ -138,9 +137,7 @@ serve(async (req) => {
       );
     }
 
-    // 4. Call Gemini API (gemini-4-hydrogen on v1beta for image input support)
-    const client = new GoogleGenAI({ apiKey: geminiApiKey, apiVersion: 'v1beta' });
-
+    // 4. Call Gemini API (gemini-4-hydrogen on v1beta via fetch with 25s timeout)
     const systemInstruction = `أنت خبير نباتي وزراعي متخصص في نباتات العراق وبلاد الرافدين لصالح «صيدلية نَفَس النباتية».
 مهمتك تحليل صورة النبات المرفقة وتقديم تشخيص دقيق وآمن بيئياً باللغة العربية الفصحى المبسطة.
 أعد الإجابة بصيغة JSON فقط بدون أي نص خارجي أو علامات Markdown:
@@ -160,17 +157,50 @@ serve(async (req) => {
       ? `حلّل صورة هذا النبات وحدد اسمه وحالته الصحية أو مرضه. ملاحظة المستخدم: ${userNotes}`
       : 'حلّل صورة هذا النبات وحدد اسمه وحالته الصحية أو مرضه وخطة العلاج المناسبة.';
 
-    const interaction = await client.interactions.create({
-      model: 'gemini-4-hydrogen',
-      store: false,
-      system_instruction: systemInstruction,
-      input: [
-        { type: 'text', text: promptText },
-        { type: 'image', data: rawBase64, mime_type: mimeType },
-      ],
+    console.log('[analyze-plant] calling Gemini v1beta/interactions', { mimeType, base64Len: rawBase64.length });
+    const geminiRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': geminiApiKey,
+      },
+      body: JSON.stringify({
+        model: 'gemini-4-hydrogen',
+        store: false,
+        system_instruction: systemInstruction,
+        input: [
+          { type: 'text', text: promptText },
+          { type: 'image', data: rawBase64, mime_type: mimeType },
+        ],
+      }),
+      signal: AbortSignal.timeout(25000),
     });
 
-    const rawText = (interaction.output_text || '').trim();
+    if (!geminiRes.ok) {
+      const errBody = await geminiRes.text();
+      console.error('[analyze-plant] Gemini HTTP error:', geminiRes.status, errBody);
+      const outStatus = geminiRes.status === 429 ? 429 : 502;
+      return new Response(
+        JSON.stringify({
+          error: outStatus === 429 ? 'RATE_LIMITED' : 'GEMINI_API_ERROR',
+          geminiStatus: geminiRes.status,
+          message:
+            outStatus === 429
+              ? 'الخدمة تشهد ضغطاً عالياً الآن، يرجى المحاولة بعد دقيقة أو استخدام الفحص الموجّه بالأعراض.'
+              : 'تعذّر تحليل الصورة من خدمة الذكاء الاصطناعي حالياً. يرجى المحاولة مجدداً.',
+        }),
+        { status: outStatus, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const interaction = await geminiRes.json();
+    const outputsText = Array.isArray(interaction?.outputs)
+      ? interaction.outputs
+          .filter((o: any) => o?.type === 'text' && typeof o?.text === 'string')
+          .map((o: any) => o.text)
+          .join('\n')
+      : '';
+    const rawText = (interaction?.output_text || outputsText || '').trim();
     const cleanedJson = rawText
       .replace(/^```json\s*/i, '')
       .replace(/^```\s*/i, '')
