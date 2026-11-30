@@ -71,7 +71,8 @@ serve(async (req) => {
       );
     }
 
-    // 2. Enforce daily per-user quota (5 scans/day) when service key & table are available
+    // 2. Check daily per-user quota (5 scans/day) — only increment after a successful AI response
+    let currentCount = 0;
     let remainingToday = MAX_DAILY_SCANS_PER_USER;
     const todayUtc = new Date().toISOString().slice(0, 10);
     const adminClient = supabaseServiceKey
@@ -88,7 +89,7 @@ serve(async (req) => {
           .maybeSingle();
 
         if (!usageErr) {
-          const currentCount = usageRow?.request_count || 0;
+          currentCount = usageRow?.request_count || 0;
           if (currentCount >= MAX_DAILY_SCANS_PER_USER) {
             return new Response(
               JSON.stringify({
@@ -99,18 +100,7 @@ serve(async (req) => {
               { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
-
-          const nextCount = currentCount + 1;
-          await adminClient.from('plant_ai_usage').upsert(
-            {
-              user_id: user.id,
-              usage_date: todayUtc,
-              request_count: nextCount,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'user_id,usage_date' }
-          );
-          remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - nextCount);
+          remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - currentCount);
         }
       } catch {
         // Proceed gracefully if quota table is not yet migrated
@@ -157,40 +147,75 @@ serve(async (req) => {
       ? `حلّل صورة هذا النبات وحدد اسمه وحالته الصحية أو مرضه. ملاحظة المستخدم: ${userNotes}`
       : 'حلّل صورة هذا النبات وحدد اسمه وحالته الصحية أو مرضه وخطة العلاج المناسبة.';
 
-    console.log('[analyze-plant] calling Gemini v1beta/interactions', { mimeType, base64Len: rawBase64.length });
-    const geminiRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': geminiApiKey,
-      },
-      body: JSON.stringify({
-        model: 'gemini-4-hydrogen',
-        store: false,
-        system_instruction: systemInstruction,
-        input: [
-          { type: 'text', text: promptText },
-          { type: 'image', data: rawBase64, mime_type: mimeType },
-        ],
-      }),
-      signal: AbortSignal.timeout(25000),
-    });
+    const MODEL_CANDIDATES = ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.5-flash-lite'];
+    let geminiRes: Response | null = null;
+    let lastErrStatus = 503;
 
-    if (!geminiRes.ok) {
-      const errBody = await geminiRes.text();
-      console.error('[analyze-plant] Gemini HTTP error:', geminiRes.status, errBody);
-      const outStatus = geminiRes.status === 429 ? 429 : 502;
+    for (const model of MODEL_CANDIDATES) {
+      console.log('[analyze-plant] calling Gemini v1beta/interactions', { model, mimeType, base64Len: rawBase64.length });
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiApiKey,
+        },
+        body: JSON.stringify({
+          model,
+          store: false,
+          system_instruction: systemInstruction,
+          input: [
+            { type: 'text', text: promptText },
+            { type: 'image', data: rawBase64, mime_type: mimeType },
+          ],
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (res.ok) {
+        geminiRes = res;
+        break;
+      }
+
+      lastErrStatus = res.status;
+      const errBody = await res.text();
+      console.error('[analyze-plant] Gemini HTTP error:', model, res.status, errBody);
+      if (res.status !== 503 && res.status !== 429) {
+        geminiRes = res;
+        break;
+      }
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const outStatus = lastErrStatus === 429 ? 429 : 502;
       return new Response(
         JSON.stringify({
           error: outStatus === 429 ? 'RATE_LIMITED' : 'GEMINI_API_ERROR',
-          geminiStatus: geminiRes.status,
+          geminiStatus: lastErrStatus,
           message:
             outStatus === 429
               ? 'الخدمة تشهد ضغطاً عالياً الآن، يرجى المحاولة بعد دقيقة أو استخدام الفحص الموجّه بالأعراض.'
-              : 'تعذّر تحليل الصورة من خدمة الذكاء الاصطناعي حالياً. يرجى المحاولة مجدداً.',
+              : 'خدمة الذكاء الاصطناعي مزدحمة مؤقتاً الآن، يرجى المحاولة بعد قليل أو استخدام الفحص الموجّه بالأعراض.',
         }),
         { status: outStatus, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    if (adminClient) {
+      try {
+        const nextCount = currentCount + 1;
+        await adminClient.from('plant_ai_usage').upsert(
+          {
+            user_id: user.id,
+            usage_date: todayUtc,
+            request_count: nextCount,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,usage_date' }
+        );
+        remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - nextCount);
+      } catch {
+        // Non-blocking quota write
+      }
     }
 
     const interaction = await geminiRes.json();
