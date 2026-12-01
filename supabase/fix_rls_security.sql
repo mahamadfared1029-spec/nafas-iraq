@@ -26,7 +26,8 @@ ALTER TABLE IF EXISTS public.campaign_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.community_trees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.plant_ai_usage ENABLE ROW LEVEL SECURITY;
 
--- Safety net: enable RLS on any other table in public schema that still has it disabled
+-- Safety net: enable RLS on any other user-owned table in public schema that still has it disabled
+-- (Excludes PostGIS extension tables like spatial_ref_sys owned by supabase_admin)
 DO $$
 DECLARE
   tbl record;
@@ -36,6 +37,8 @@ BEGIN
     FROM pg_tables
     WHERE schemaname = 'public'
       AND rowsecurity = false
+      AND tableowner = current_user
+      AND tablename <> 'spatial_ref_sys'
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl.tablename);
   END LOOP;
@@ -142,11 +145,29 @@ REVOKE INSERT, UPDATE, DELETE ON public.certificates FROM anon, authenticated;
 -- -----------------------------------------------------------------------------
 -- 7. AUDIT LOGS & OUTBOX (Ensure Anon/Client Cannot Tamper or Delete)
 -- -----------------------------------------------------------------------------
-REVOKE UPDATE, DELETE ON public.report_audit_logs FROM anon, authenticated;
-REVOKE UPDATE, DELETE ON public.admin_audit_logs FROM anon, authenticated;
-REVOKE INSERT, UPDATE, DELETE ON public.notification_outbox FROM anon, authenticated;
-REVOKE INSERT, UPDATE, DELETE ON public.campaign_checkin_codes FROM anon, authenticated;
-REVOKE INSERT, UPDATE, DELETE ON public.campaign_checkin_attempts FROM anon, authenticated;
-REVOKE INSERT, UPDATE, DELETE ON public.campaign_audit_logs FROM anon, authenticated;
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'report_audit_logs',
+    'admin_audit_logs'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE UPDATE, DELETE ON public.%I FROM anon, authenticated;', t);
+    END IF;
+  END LOOP;
+
+  FOREACH t IN ARRAY ARRAY[
+    'notification_outbox',
+    'campaign_checkin_codes',
+    'campaign_checkin_attempts',
+    'campaign_audit_logs'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON public.%I FROM anon, authenticated;', t);
+    END IF;
+  END LOOP;
+END $$;
 
 COMMIT;
