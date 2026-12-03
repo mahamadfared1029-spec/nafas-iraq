@@ -138,6 +138,14 @@ const SECTIONS: SearchableSection[] = [
     actionType: 'passport'
   },
   {
+    id: 'workshops',
+    title: 'الورشات والشهادات الأكاديمية',
+    subtitle: 'حضور ورشات نَفَس واستلام الشهادات الموثقة برمز QR',
+    keywords: ['ورشات', 'ورشة', 'شهادات', 'تدريب', 'تحقق', 'qr', 'workshops'],
+    icon: Award,
+    actionType: 'view'
+  },
+  {
     id: 'help',
     title: 'مركز المساعدة والدعم',
     subtitle: 'الأسئلة الشائعة والتواصل المباشر مع الدعم',

@@ -125,6 +125,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       color: 'text-purple-800 bg-purple-500/10 border-purple-500/20'
     },
     {
+      id: 'workshops',
+      title: 'الورشات والشهادات',
+      description: 'استلم شهادتك الأكاديمية الموثقة برمز QR بعد حضور الورشة',
+      icon: Award,
+      badge: 'شهادات QR',
+      color: 'text-[#62467D] bg-[#62467D]/10 border-[#62467D]/25'
+    },
+    {
       id: 'atlas',
       title: 'تراث العراق',
       description: 'أطلس بيئي تاريخي لحضارة وادي الرافدين',

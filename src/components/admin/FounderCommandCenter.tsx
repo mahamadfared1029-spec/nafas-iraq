@@ -25,11 +25,13 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  GraduationCap
 } from 'lucide-react';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasReports } from '@/lib/reports/reportService';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { WorkshopsAdminTab } from './WorkshopsAdminTab';
 import { 
   EnvironmentalReport, 
   ReportStatus, 
@@ -46,7 +48,7 @@ interface FounderCommandCenterProps {
 }
 
 export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterProps) {
-  const [activeTab, setActiveTab] = useState<'reports' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
+  const [activeTab, setActiveTab] = useState<'reports' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   
   // Data states
@@ -335,6 +337,18 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                 {stats.submitted}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('workshops')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'workshops'
+                ? 'bg-[#62467D] text-white shadow-sm'
+                : 'text-[#6B463B] hover:bg-white/60'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>الورشات والشهادات</span>
           </button>
 
           {currentUser?.role === 'super_admin' && (
@@ -1008,6 +1022,8 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
             </div>
           </div>
         )}
+
+        {activeTab === 'workshops' && <WorkshopsAdminTab />}
 
       </div>
     </div>

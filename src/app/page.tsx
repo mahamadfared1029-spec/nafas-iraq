@@ -24,6 +24,8 @@ import { SectionSearchModal } from '@/components/layout/SectionSearchModal';
 import { HelpCenterModal } from '@/components/support/HelpCenterModal';
 import { NafasAssistantWidget } from '@/components/support/NafasAssistantWidget';
 import { ProfileModal } from '@/components/profile/ProfileModal';
+import { WorkshopsHub } from '@/components/workshops/WorkshopsHub';
+import { CertificateVerifyView } from '@/components/workshops/CertificateVerifyView';
 import { EnvironmentalReport, IssuedCertificate } from '@/types';
 import { getBasePath, getAssetUrl } from '@/lib/basePath';
 import { nafasAuth } from '@/lib/auth/authService';
@@ -38,7 +40,8 @@ import {
   Box,
   Sparkles,
   ShieldCheck,
-  Droplets
+  Droplets,
+  GraduationCap
 } from 'lucide-react';
 
 const VALID_VIEWS = [
@@ -46,6 +49,8 @@ const VALID_VIEWS = [
   'map', 
   'map-3d', 
   'campaigns', 
+  'workshops',
+  'verify',
   'impact', 
   'planting', 
   'atlas', 
@@ -55,17 +60,45 @@ const VALID_VIEWS = [
   'admin'
 ];
 
-function parseViewFromHash(): string {
-  if (typeof window === 'undefined') return 'home';
-  const cleanHash = window.location.hash.replace(/^#\/?/, '').trim();
-  if (cleanHash === 'map3d') return 'map-3d';
-  if (cleanHash === 'orchid' || cleanHash === 'clinic-3d' || cleanHash === 'orchid-3d') return 'orchid-3d';
-  return VALID_VIEWS.includes(cleanHash) && cleanHash !== 'home' ? cleanHash : 'home';
+function parseViewFromHash(hashOverride?: string): string {
+  if (typeof window === 'undefined' && typeof hashOverride !== 'string') return 'home';
+  const rawHash = typeof hashOverride === 'string' ? hashOverride : window.location.hash;
+  const cleanFull = rawHash.replace(/^#\/?/, '').trim();
+  const baseView = cleanFull.split('?')[0].trim();
+  if (baseView === 'map3d') return 'map-3d';
+  if (baseView === 'orchid' || baseView === 'clinic-3d' || baseView === 'orchid-3d') return 'orchid-3d';
+  return VALID_VIEWS.includes(baseView) && baseView !== 'home' ? baseView : 'home';
+}
+
+function parseVerifyCodeFromHash(hashOverride?: string, searchOverride?: string): string {
+  const rawHash =
+    typeof hashOverride === 'string'
+      ? hashOverride
+      : typeof window !== 'undefined'
+      ? window.location.hash
+      : '';
+  const qIdx = rawHash.indexOf('?');
+  if (qIdx >= 0) {
+    const code = new URLSearchParams(rawHash.slice(qIdx + 1)).get('code');
+    if (code) return code.trim().toUpperCase();
+  }
+  const rawSearch =
+    typeof searchOverride === 'string'
+      ? searchOverride
+      : typeof window !== 'undefined'
+      ? window.location.search
+      : '';
+  if (rawSearch) {
+    const code = new URLSearchParams(rawSearch).get('code');
+    if (code) return code.trim().toUpperCase();
+  }
+  return '';
 }
 
 export default function HomePage() {
   // Navigation View State: initialized from URL hash if present
   const [currentView, setCurrentView] = useState<string>('home');
+  const [verifyCode, setVerifyCode] = useState<string>('');
 
   // Modals state
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -109,20 +142,18 @@ export default function HomePage() {
 
   // Sync with browser back navigation, initial hash, and refresh
   useEffect(() => {
-    // Read initial view from URL hash on mount
-    const initialView = parseViewFromHash();
-    if (initialView !== 'home') {
-      setCurrentView(initialView);
-    }
-
     const syncView = () => {
       const view = parseViewFromHash();
       setCurrentView(view);
+      setVerifyCode(parseVerifyCodeFromHash());
     };
+
+    syncView();
 
     const handlePopState = (e: PopStateEvent) => {
       if (e.state && e.state.view && VALID_VIEWS.includes(e.state.view)) {
         setCurrentView(e.state.view);
+        setVerifyCode(parseVerifyCodeFromHash());
       } else {
         syncView();
       }
@@ -136,16 +167,21 @@ export default function HomePage() {
     };
   }, []);
 
-  const navigateTo = (viewId: string) => {
-    const target = VALID_VIEWS.includes(viewId) ? viewId : 'home';
+  const navigateTo = (viewId: string, queryParams?: string) => {
+    const [rawView, inlineQuery] = viewId.split('?');
+    const target = VALID_VIEWS.includes(rawView) ? rawView : 'home';
+    const effectiveQuery = queryParams || (inlineQuery ? `?${inlineQuery}` : '');
+    if (target === 'verify' && effectiveQuery) {
+      const parsed = new URLSearchParams(effectiveQuery.replace(/^\?/, '')).get('code') || '';
+      setVerifyCode(parsed.toUpperCase());
+    }
     setCurrentView(target);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       const base = getBasePath();
-      // Ensure basePath is strictly preserved: '/nafas-iraq/' instead of breaking to '/'
       const targetUrl = target === 'home'
         ? (base ? `${base}/` : '/')
-        : (base ? `${base}/#${target}` : `#${target}`);
+        : (base ? `${base}/#${target}${effectiveQuery}` : `#${target}${effectiveQuery}`);
       window.history.pushState({ view: target }, '', targetUrl);
     } catch {
       // Fallback for sandboxed frames
@@ -168,6 +204,16 @@ export default function HomePage() {
       title: 'الحملات التطوعية والمبادرات الميدانية',
       subtitle: 'سجّل حضورك في حملات تنظيف الأنهر وغرس الأشجار واحصل على ساعات موثقة',
       icon: Users
+    },
+    workshops: {
+      title: 'الورشات التدريبية والشهادات الأكاديمية',
+      subtitle: 'ورشات نَفَس التفاعلية أونلاين بشهادات معتمدة ورمز تحقق QR فوري',
+      icon: GraduationCap
+    },
+    verify: {
+      title: 'التحقق من الشهادات الرقمية',
+      subtitle: 'فحص صحة وأصالة شهادات الورشات التدريبية الصادرة عن منصة نَفَس',
+      icon: ShieldCheck
     },
     impact: {
       title: 'أثر نَفَس ولوحة الشفافية الوطنية',
@@ -425,6 +471,24 @@ export default function HomePage() {
                     />
                   </div>
                 </div>
+              )}
+
+              {/* 9. Workshops Hub */}
+              {currentView === 'workshops' && (
+                <WorkshopsHub
+                  onRequireAuth={handleRequireAuth}
+                  onNavigateToVerify={(code) =>
+                    navigateTo('verify', `?code=${encodeURIComponent(code)}`)
+                  }
+                />
+              )}
+
+              {/* 10. Public QR Certificate Verification */}
+              {currentView === 'verify' && (
+                <CertificateVerifyView
+                  initialCode={verifyCode}
+                  onNavigateToWorkshops={() => navigateTo('workshops')}
+                />
               )}
 
             </div>

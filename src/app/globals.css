@@ -185,3 +185,27 @@ body {
     transition: none !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #nafas-certificate-print-area,
+  #nafas-certificate-print-area * {
+    visibility: visible;
+  }
+  #nafas-certificate-print-area {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    box-shadow: none !important;
+  }
+}

@@ -5,6 +5,9 @@ import { useNafas } from '@/lib/store';
 import { IssuedCertificate, UserRegistration } from '@/types';
 import { nafasCampaigns } from '@/lib/campaigns/campaignService';
 import { nafasAuth } from '@/lib/auth/authService';
+import { nafasWorkshops } from '@/lib/workshops/workshopService';
+import { WorkshopCertificate } from '@/types/workshops';
+import { WorkshopCertificateCard } from '@/components/workshops/WorkshopCertificateCard';
 import { 
   UserCircle, 
   Award, 
@@ -36,6 +39,8 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'registered' | 'certificates'>('overview');
   const [liveRegistrations, setLiveRegistrations] = useState<UserRegistration[]>([]);
   const [liveCertificates, setLiveCertificates] = useState<IssuedCertificate[]>([]);
+  const [workshopCertificates, setWorkshopCertificates] = useState<WorkshopCertificate[]>([]);
+  const [selectedWorkshopCert, setSelectedWorkshopCert] = useState<WorkshopCertificate | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -43,10 +48,12 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
       setLoading(true);
       Promise.all([
         nafasCampaigns.getUserRegistrations(),
-        nafasCampaigns.getUserCertificates()
-      ]).then(([regs, certs]) => {
+        nafasCampaigns.getUserCertificates(),
+        nafasWorkshops.getMyWorkshopCertificates()
+      ]).then(([regs, certs, wCerts]) => {
         if (regs) setLiveRegistrations(regs);
         if (certs && certs.length > 0) setLiveCertificates(certs);
+        if (wCerts) setWorkshopCertificates(wCerts);
       }).catch(err => {
         console.warn('Passport sync notice:', err);
       }).finally(() => {
@@ -317,16 +324,42 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 الشهادات الممنوحة لك رسمياً بعد تأكيد حضورك الميداني وإتمام متطلبات الحملة. تحتوي كل شهادة على بصمة رقمية ورمز QR فريد.
               </div>
 
-              {displayCertificates.length === 0 ? (
+              {displayCertificates.length === 0 && workshopCertificates.length === 0 ? (
                 <div className="p-10 text-center bg-nafas-sand rounded-3xl border border-nafas-reed/15 space-y-3">
                   <Award className="w-10 h-10 text-gray-400 mx-auto" />
                   <div className="font-bold text-sm text-nafas-silt">لا توجد شهادات صادرة بعد</div>
                   <p className="text-xs text-nafas-neutral-slate max-w-sm mx-auto">
-                    احضر الحملات الميدانية المسجل بها وأكد حضورك لاستلام وثائق مشاركتك الرسمية.
+                    احضر الحملات الميدانية أو الورشات التدريبية لاستلام وثائق مشاركتك الرسمية.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {workshopCertificates.map(wCert => (
+                    <div
+                      key={wCert.id}
+                      onClick={() => setSelectedWorkshopCert(wCert)}
+                      className="p-4 rounded-2xl bg-[#F7F1E7] border border-[#B797D0]/50 hover:border-[#62467D] transition-all flex items-center justify-between cursor-pointer group shadow-sm"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono font-bold text-[#62467D] bg-white px-2 py-0.5 rounded border border-[#B797D0]/40">
+                            {wCert.verificationCode}
+                          </span>
+                          <span className="font-bold text-sm text-nafas-silt group-hover:text-[#62467D] transition-colors">
+                            {wCert.workshopTitle}
+                          </span>
+                        </div>
+                        <div className="text-xs text-nafas-neutral-slate">
+                          ورشة تدريبية ({wCert.durationLabel}) • تاريخ الإصدار: {wCert.issueDate}
+                        </div>
+                      </div>
+
+                      <div className="text-xs font-bold text-[#62467D] flex items-center gap-1 group-hover:underline">
+                        <span>عرض وتحميل</span>
+                        <ChevronLeft className="w-4 h-4" />
+                      </div>
+                    </div>
+                  ))}
                   {displayCertificates.map(cert => (
                     <div
                       key={cert.id}
@@ -360,6 +393,10 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
 
         </div>
       </div>
+      <WorkshopCertificateCard
+        certificate={selectedWorkshopCert}
+        onClose={() => setSelectedWorkshopCert(null)}
+      />
     </div>
   );
 };

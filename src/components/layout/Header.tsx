@@ -21,7 +21,8 @@ import {
   LogOut,
   PlayCircle,
   Search,
-  HelpCircle
+  HelpCircle,
+  GraduationCap
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
 import { Role, UserProfile } from '@/types';
@@ -91,6 +92,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'planting', label: t.plantingNav, icon: Sprout },
     { id: 'atlas', label: t.atlasNav, icon: BookOpen },
     { id: 'clinic', label: t.clinicNav, icon: HeartHandshake },
+    { id: 'workshops', label: 'الورشات والشهادات', icon: GraduationCap },
     { id: 'orchid-3d', label: 'أوركيد 3D', icon: Sparkles },
   ];
 
