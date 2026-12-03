@@ -19,6 +19,7 @@ import {
   Lock,
   ChevronLeft
 } from 'lucide-react';
+import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 
 export interface SearchableSection {
   id: string;
@@ -217,8 +218,9 @@ export const SectionSearchModal: React.FC<SectionSearchModalProps> = ({
           <input
             ref={inputRef}
             type="text"
+            maxLength={100}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => setQuery(sanitizeTextInput(e.target.value, 100))}
             placeholder="ابحث عن أي قسم (مثال: الصيدلية، الخريطة، الحملات، مركز المساعدة...)"
             className="flex-1 text-sm text-nafas-silt bg-transparent outline-none placeholder:text-stone-400"
           />

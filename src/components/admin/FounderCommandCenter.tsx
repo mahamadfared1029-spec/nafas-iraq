@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasReports } from '@/lib/reports/reportService';
+import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   EnvironmentalReport, 
   ReportStatus, 
@@ -611,8 +612,9 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                         </label>
                         <input
                           type="text"
+                          maxLength={500}
                           value={modNotes}
-                          onChange={(e) => setModNotes(e.target.value)}
+                          onChange={(e) => setModNotes(sanitizeTextInput(e.target.value, 500))}
                           placeholder="ملاحظة تظهر في سجل التتبع..."
                           className="w-full text-xs bg-white border border-[#E5DCCD] rounded-xl p-2.5"
                         />

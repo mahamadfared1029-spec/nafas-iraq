@@ -14,6 +14,7 @@ import { Role, UserProfile, AdminAuditLogItem } from '@/types';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 import { getBasePath } from '@/lib/basePath';
 import { User, Session } from '@supabase/supabase-js';
+import { isSafeName, isValidPhone, sanitizeAndTrim, sanitizePhone } from '../security/inputSanitizer';
 
 export interface AuthSession {
   token: string;
@@ -240,12 +241,29 @@ class NafasAuthService {
       throw new Error('يجب تسجيل الدخول لتحديث الملف الشخصي.');
     }
 
+    const cleanFullName = sanitizeAndTrim(params.fullName || '', 80);
+    if (!isSafeName(cleanFullName, 2, 80)) {
+      throw new Error('يرجى إدخال اسم صالح (2 إلى 80 حرفاً) دون رموز غير مسموحة.');
+    }
+    const cleanBio = params.bio ? sanitizeAndTrim(params.bio, 500, true) : '';
+    const cleanSpecialty = params.specialty ? sanitizeAndTrim(params.specialty, 100) : '';
+    const cleanPhone = params.phone ? sanitizePhone(params.phone, 24).trim() : '';
+    if (cleanPhone && !isValidPhone(cleanPhone)) {
+      throw new Error('يرجى إدخال رقم هاتف صالح.');
+    }
+    const safeAvatarUrl =
+      params.avatarUrl &&
+      (/^(https:\/\/[^\s]+)$/i.test(params.avatarUrl) ||
+        /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(params.avatarUrl))
+        ? params.avatarUrl
+        : undefined;
+
     const now = new Date().toISOString();
     const extras = {
-      avatarUrl: params.avatarUrl,
-      bio: params.bio,
-      phone: params.phone,
-      specialty: params.specialty
+      avatarUrl: safeAvatarUrl,
+      bio: cleanBio,
+      phone: cleanPhone,
+      specialty: cleanSpecialty
     };
     this.saveProfileExtras(user.id, extras);
 
@@ -254,17 +272,17 @@ class NafasAuthService {
         const supabase = getSupabaseClient();
         await supabase.auth.updateUser({
           data: {
-            full_name: params.fullName,
+            full_name: cleanFullName,
             governorate_id: params.governorateId,
-            bio: params.bio || '',
-            phone: params.phone || '',
-            specialty: params.specialty || ''
+            bio: cleanBio,
+            phone: cleanPhone,
+            specialty: cleanSpecialty
           }
         });
         await supabase
           .from('profiles')
           .update({
-            full_name: params.fullName,
+            full_name: cleanFullName,
             governorate_id: params.governorateId,
             updated_at: now
           })
@@ -274,12 +292,12 @@ class NafasAuthService {
 
     const updatedUser: UserProfile = {
       ...user,
-      fullName: params.fullName,
+      fullName: cleanFullName,
       governorateId: params.governorateId,
-      avatarUrl: params.avatarUrl,
-      bio: params.bio,
-      phone: params.phone,
-      specialty: params.specialty,
+      avatarUrl: safeAvatarUrl,
+      bio: cleanBio,
+      phone: cleanPhone,
+      specialty: cleanSpecialty,
       updatedAt: now
     };
 
@@ -348,8 +366,8 @@ class NafasAuthService {
    * User Registration with Genuine Identity Provider
    */
   public async signUp(params: SignUpParams): Promise<{ success: boolean; hasSession: boolean; user?: UserProfile; messageAr: string }> {
-    const email = params.email.trim().toLowerCase();
-    const fullName = params.fullName.trim();
+    const email = sanitizeAndTrim(params.email || '', 254).toLowerCase();
+    const fullName = sanitizeAndTrim(params.fullName || '', 80);
     const password = params.password;
 
     if (!email || !email.includes('@') || !email.includes('.')) {
@@ -358,8 +376,11 @@ class NafasAuthService {
     if (password.length < 8) {
       throw new Error('كلمة المرور يجب أن لا تقل عن 8 أحرف وأرقام.');
     }
-    if (fullName.length < 3) {
-      throw new Error('يرجى إدخال الاسم الثلاثي الكامل.');
+    if (password.length > 128) {
+      throw new Error('كلمة المرور يجب أن لا تتجاوز 128 حرفاً.');
+    }
+    if (!isSafeName(fullName, 3, 80)) {
+      throw new Error('يرجى إدخال الاسم الثلاثي الكامل (3 إلى 80 حرفاً) دون رموز غير مسموحة.');
     }
 
     if (!this.isConfigured()) {

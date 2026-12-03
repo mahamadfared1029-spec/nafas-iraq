@@ -27,6 +27,7 @@ import { nafasAuth, MfaEnrollmentResult } from '@/lib/auth/authService';
 import { getSupabaseUrl } from '@/lib/supabase/client';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { NafasLogo } from '../brand/NafasLogo';
+import { isSafeName, sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 
 export type AuthModalMode = 
   | 'login' 
@@ -257,12 +258,17 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       setError('يرجى الموافقة على ميثاق حماية البيئة وسياسة الاستخدام.');
       return;
     }
+    const cleanFullName = sanitizeAndTrim(fullName, 80);
+    if (!isSafeName(cleanFullName, 3, 80)) {
+      setError('يرجى إدخال اسم ثلاثي صالح (3 إلى 80 حرفاً) دون رموز غير مسموحة.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await nafasAuth.signUp({
-        email,
+        email: sanitizeAndTrim(email, 254),
         password,
-        fullName,
+        fullName: cleanFullName,
         governorateId
       });
       setSuccessMessage(res.messageAr);
@@ -497,8 +503,9 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <input
                       type="email"
                       required
+                      maxLength={254}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => setEmail(sanitizeTextInput(e.target.value, 254))}
                       placeholder="name@example.com"
                       className="w-full pr-10 pl-3.5 py-2.5 text-sm bg-[#F7F1E7]/40 border border-[#E5DCCD] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#62467D] text-[#222238]"
                     />
@@ -523,6 +530,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
+                      maxLength={128}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
@@ -655,8 +663,9 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <input
                       type="text"
                       required
+                      maxLength={80}
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
+                      onChange={(e) => setFullName(sanitizeTextInput(e.target.value, 80))}
                       placeholder="الاسم الثلاثي"
                       className="w-full pr-10 pl-3.5 py-2 text-sm bg-[#F7F1E7]/40 border border-[#E5DCCD] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#62467D] text-[#222238]"
                     />
@@ -672,8 +681,9 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     <input
                       type="email"
                       required
+                      maxLength={254}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => setEmail(sanitizeTextInput(e.target.value, 254))}
                       placeholder="name@example.com"
                       className="w-full pr-10 pl-3.5 py-2 text-sm bg-[#F7F1E7]/40 border border-[#E5DCCD] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#62467D] text-[#222238]"
                     />
@@ -710,6 +720,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                       type={showPassword ? 'text' : 'password'}
                       required
                       minLength={8}
+                      maxLength={128}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
@@ -815,6 +826,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     type={showNewPassword ? 'text' : 'password'}
                     required
                     minLength={8}
+                    maxLength={128}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
@@ -841,6 +853,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
                     minLength={8}
+                    maxLength={128}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="••••••••"
@@ -983,7 +996,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                   </div>
 
                   {/* One-Tap Mobile App Link (for users opening on mobile) */}
-                  {totpUri && (
+                  {totpUri && totpUri.startsWith('otpauth://') && (
                     <a
                       href={totpUri}
                       className="w-full py-2.5 px-3 bg-[#62467D]/10 hover:bg-[#62467D]/20 text-[#62467D] font-bold text-xs rounded-xl border border-[#62467D]/30 transition-all flex items-center justify-center gap-2 shadow-sm"

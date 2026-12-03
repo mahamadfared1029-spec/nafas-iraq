@@ -6,6 +6,7 @@ import { EnvironmentalReport, ReportStatus } from '@/types';
 import { CATEGORY_INFO } from '@/lib/constants';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasReports } from '@/lib/reports/reportService';
+import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   X, 
   MapPin, 
@@ -53,16 +54,17 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
 
   const handleUpdateStatus = (e: React.FormEvent) => {
     e.preventDefault();
-    updateReportStatus(report.id, selectedNewStatus, moderatorNotes);
+    const cleanNote = sanitizeAndTrim(moderatorNotes, 500);
+    updateReportStatus(report.id, selectedNewStatus, cleanNote);
     if (nafasReports.isConfigured()) {
-      nafasReports.updateReportStatus(report.id, selectedNewStatus, moderatorNotes || 'تحديث من نافذة البلاغ').catch(() => {});
+      nafasReports.updateReportStatus(report.id, selectedNewStatus, cleanNote || 'تحديث من نافذة البلاغ').catch(() => {});
     }
     setStatusUpdatedFeedback(true);
     setTimeout(() => setStatusUpdatedFeedback(false), 2500);
   };
 
   const handleKeepOnMap = () => {
-    const note = moderatorNotes.trim() || 'تم اعتماد وإبقاء البلاغ على الخريطة بواسطة المشرف';
+    const note = sanitizeAndTrim(moderatorNotes, 500) || 'تم اعتماد وإبقاء البلاغ على الخريطة بواسطة المشرف';
     updateReportStatus(report.id, 'verified', note);
     if (nafasReports.isConfigured()) {
       nafasReports.updateReportStatus(report.id, 'verified', note).catch(() => {});
@@ -73,7 +75,7 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
   };
 
   const handleRemoveFromMap = () => {
-    const note = moderatorNotes.trim() || 'تمت إزالة البلاغ من الخريطة بواسطة المشرف';
+    const note = sanitizeAndTrim(moderatorNotes, 500) || 'تمت إزالة البلاغ من الخريطة بواسطة المشرف';
     updateReportStatus(report.id, 'archived', note);
     if (nafasReports.isConfigured()) {
       nafasReports.updateReportStatus(report.id, 'archived', note).catch(() => {});
@@ -247,8 +249,9 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
                     </label>
                     <input
                       type="text"
+                      maxLength={500}
                       value={moderatorNotes}
-                      onChange={(e) => setModeratorNotes(e.target.value)}
+                      onChange={(e) => setModeratorNotes(sanitizeTextInput(e.target.value, 500))}
                       placeholder="أدخل سبب التعديل أو تفاصيل الحملة الميدانية..."
                       className="w-full text-xs font-arabic bg-nafas-ivory border border-amber-300 rounded-xl px-3 py-2 text-nafas-silt"
                     />

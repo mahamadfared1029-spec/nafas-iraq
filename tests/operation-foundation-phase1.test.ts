@@ -633,7 +633,8 @@ describe('OPERATION FOUNDATION — PHASE 1 ACCEPTANCE SUITE', () => {
     });
 
     it('D4: Uploads to private storage bucket and generates signed URL on demand for authorized viewing', async () => {
-      const file = new File(['image-bytes'], 'field-photo.jpg', { type: 'image/jpeg' });
+      const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+      const file = new File([jpegBytes], 'field-photo.jpg', { type: 'image/jpeg' });
       const res = await nafasReports.uploadEvidenceImage(file, 'baghdad');
       expect(res.storagePath).toContain('reports/');
       expect(res.storagePath).toContain('/baghdad/');

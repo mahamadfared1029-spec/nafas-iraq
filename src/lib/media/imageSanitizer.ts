@@ -122,7 +122,11 @@ export function stripJpegMetadataBinary(buffer: ArrayBuffer | Uint8Array): Uint8
  * Preserves high visual quality (0.92 compression) while guaranteeing
  * that all EXIF, GPS, and hardware tags are completely discarded.
  */
-export async function stripImageMetadata(file: File, quality = 0.92): Promise<SanitizeImageResult> {
+export async function stripImageMetadata(
+  file: File,
+  quality = 0.92,
+  maxDimension = 1920
+): Promise<SanitizeImageResult> {
   const originalSizeBytes = file.size;
 
   const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -176,8 +180,18 @@ export async function stripImageMetadata(file: File, quality = 0.92): Promise<Sa
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
       try {
-        const width = img.naturalWidth || img.width;
-        const height = img.naturalHeight || img.height;
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (maxDimension > 0 && (width > maxDimension || height > maxDimension)) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
 
         const canvas = document.createElement('canvas');
         canvas.width = width;

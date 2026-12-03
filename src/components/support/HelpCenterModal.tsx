@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { nafasAuth } from '@/lib/auth/authService';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
+import { isSafeName, sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 
 interface HelpCenterModalProps {
   isOpen: boolean;
@@ -73,8 +74,20 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
     e.preventDefault();
     setSendError(null);
 
-    if (!name.trim() || !senderEmail.trim() || !message.trim()) {
+    const cleanName = sanitizeAndTrim(name, 80);
+    const cleanEmail = sanitizeAndTrim(senderEmail, 254);
+    const cleanMessage = sanitizeAndTrim(message, 2000, true);
+
+    if (!cleanName || !cleanEmail || !cleanMessage) {
       setSendError('يرجى ملء الاسم والبريد الإلكتروني ونص الرسالة.');
+      return;
+    }
+    if (!isSafeName(cleanName, 2, 80)) {
+      setSendError('يرجى إدخال اسم صالح دون رموز غير مسموحة.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setSendError('يرجى إدخال بريد إلكتروني صالح.');
       return;
     }
 
@@ -87,11 +100,11 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
           Accept: 'application/json'
         },
         body: JSON.stringify({
-          name: name.trim(),
-          email: senderEmail.trim(),
+          name: cleanName,
+          email: cleanEmail,
           category,
-          message: message.trim(),
-          _subject: `[مركز مساعدة نَفَس] ${category} من ${name.trim()}`,
+          message: cleanMessage,
+          _subject: `[مركز مساعدة نَفَس] ${category} من ${cleanName}`,
           _template: 'table'
         })
       });
@@ -226,8 +239,9 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
                     <input
                       type="text"
                       required
+                      maxLength={80}
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => setName(sanitizeTextInput(e.target.value, 80))}
                       placeholder="اسمك الكريم"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-nafas-sand/20 text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none"
                     />
@@ -239,8 +253,9 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
                     <input
                       type="email"
                       required
+                      maxLength={254}
                       value={senderEmail}
-                      onChange={(e) => setSenderEmail(e.target.value)}
+                      onChange={(e) => setSenderEmail(sanitizeTextInput(e.target.value, 254))}
                       placeholder="name@example.com"
                       dir="ltr"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-nafas-sand/20 text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none text-left"
@@ -271,8 +286,9 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
                   <textarea
                     required
                     rows={4}
+                    maxLength={2000}
                     value={message}
-                    onChange={(e) => setMessage(e.target.value)}
+                    onChange={(e) => setMessage(sanitizeTextInput(e.target.value, 2000, true))}
                     placeholder="اكتب مشكلتك أو استفسارك بوضوح هنا..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-nafas-sand/20 text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none resize-none"
                   />

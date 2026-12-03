@@ -7,6 +7,7 @@ import {
   CommunityTree,
   CommunityTreeType,
 } from '@/lib/communityTreesService';
+import { isSafeName, sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { X, Sprout, Loader2, MapPin, MessageSquare, User, Navigation, CheckCircle2 } from 'lucide-react';
 
 interface PlantTreeModalProps {
@@ -176,11 +177,17 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!authorName.trim()) {
+    const cleanName = sanitizeAndTrim(authorName, 40);
+    const cleanMessage = sanitizeAndTrim(message, 120);
+    if (!cleanName) {
       setError('يرجى كتابة اسمك.');
       return;
     }
-    if (!message.trim()) {
+    if (!isSafeName(cleanName, 1, 40)) {
+      setError('يرجى إدخال اسم صالح دون رموز غير مسموحة.');
+      return;
+    }
+    if (!cleanMessage) {
       setError('يرجى كتابة رسالة قصيرة على الشجرة.');
       return;
     }
@@ -192,12 +199,12 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
     setSaving(true);
     try {
       await onSubmit({
-        authorName: authorName.trim().slice(0, 40),
+        authorName: cleanName,
         governorateId,
         lat: finalLat,
         lng: finalLng,
         treeType,
-        message: message.trim().slice(0, 120),
+        message: cleanMessage,
       });
       onClose();
     } catch (err: any) {
@@ -264,7 +271,7 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
               required
               maxLength={40}
               value={authorName}
-              onChange={(e) => setAuthorName(e.target.value)}
+              onChange={(e) => setAuthorName(sanitizeTextInput(e.target.value, 40))}
               placeholder="مثال: علي حسين"
               className="w-full text-xs sm:text-sm bg-nafas-sand border border-nafas-reed/30 rounded-xl px-3.5 py-2.5 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
@@ -388,7 +395,7 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
               rows={2}
               maxLength={120}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => setMessage(sanitizeTextInput(e.target.value, 120))}
               placeholder="مثال: لتنبت بغداد خضراء دائماً لأجيالنا القادمة..."
               className="w-full text-xs sm:text-sm bg-nafas-sand border border-nafas-reed/30 rounded-xl px-3.5 py-2.5 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-emerald-600 resize-none"
             />

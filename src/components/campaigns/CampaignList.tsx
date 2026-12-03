@@ -6,6 +6,7 @@ import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { VolunteerCampaign, IssuedCertificate, CampaignType } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasCampaigns } from '@/lib/campaigns/campaignService';
+import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   Users, 
   Calendar, 
@@ -198,17 +199,17 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
     setCreateStatusMsg(null);
     try {
       const res = await nafasCampaigns.createCampaign({
-        titleAr: createForm.titleAr,
-        titleKu: createForm.titleKu,
-        titleEn: createForm.titleEn,
-        descriptionAr: createForm.descriptionAr,
+        titleAr: sanitizeAndTrim(createForm.titleAr, 140),
+        titleKu: sanitizeAndTrim(createForm.titleKu || '', 140),
+        titleEn: sanitizeAndTrim(createForm.titleEn || '', 140),
+        descriptionAr: sanitizeAndTrim(createForm.descriptionAr, 1500, true),
         campaignType: createForm.campaignType,
         governorateId: createForm.governorateId,
-        meetingArea: createForm.meetingArea,
+        meetingArea: sanitizeAndTrim(createForm.meetingArea, 200),
         meetingLat: createForm.meetingLat,
         meetingLng: createForm.meetingLng,
         date: createForm.date,
-        startTime: createForm.startTime,
+        startTime: sanitizeAndTrim(createForm.startTime, 30),
         durationHours: createForm.durationHours,
         volunteerCapacity: createForm.volunteerCapacity,
         targetTrees: createForm.targetTrees,
@@ -662,8 +663,9 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   <input
                     type="text"
                     required
+                    maxLength={80}
                     value={volunteerName}
-                    onChange={(e) => setVolunteerName(e.target.value)}
+                    onChange={(e) => setVolunteerName(sanitizeTextInput(e.target.value, 80))}
                     className="w-full text-xs font-arabic bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2.5 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-nafas-blue"
                   />
                 </div>
@@ -768,7 +770,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                     maxLength={10}
                     placeholder="مثال: AB79K2"
                     value={enteredCheckInCode}
-                    onChange={(e) => setEnteredCheckInCode(e.target.value.toUpperCase())}
+                    onChange={(e) => setEnteredCheckInCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
                     className="w-full text-center text-lg font-mono font-bold tracking-widest bg-nafas-sand border border-nafas-reed/20 rounded-xl px-3 py-3 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-nafas-blue"
                   />
                 </div>
@@ -873,8 +875,9 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   <input
                     type="text"
                     required
+                    maxLength={80}
                     value={attendeeNameInput}
-                    onChange={(e) => setAttendeeNameInput(e.target.value)}
+                    onChange={(e) => setAttendeeNameInput(sanitizeTextInput(e.target.value, 80))}
                     className="w-full text-xs font-arabic bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2 text-nafas-silt"
                   />
                 </div>
@@ -936,9 +939,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                 <input
                   type="text"
                   required
+                  maxLength={140}
                   placeholder="مثال: غرس 50 شجرة سدر على ضفاف نهر الفرات"
                   value={createForm.titleAr}
-                  onChange={(e) => setCreateForm(prev => ({ ...prev, titleAr: e.target.value }))}
+                  onChange={(e) => setCreateForm(prev => ({ ...prev, titleAr: sanitizeTextInput(e.target.value, 140) }))}
                   className="w-full bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2 text-nafas-silt"
                 />
               </div>
@@ -979,9 +983,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                 <textarea
                   required
                   rows={3}
+                  maxLength={1500}
                   placeholder="اكتب أهداف الحملة، ما سيتم إنجازه، وما يحتاجه المتطوعون..."
                   value={createForm.descriptionAr}
-                  onChange={(e) => setCreateForm(prev => ({ ...prev, descriptionAr: e.target.value }))}
+                  onChange={(e) => setCreateForm(prev => ({ ...prev, descriptionAr: sanitizeTextInput(e.target.value, 1500, true) }))}
                   className="w-full bg-nafas-sand border border-nafas-reed/15 rounded-xl p-3 text-nafas-silt"
                 />
               </div>
@@ -1003,9 +1008,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   <input
                     type="text"
                     required
+                    maxLength={30}
                     placeholder="09:00 ص"
                     value={createForm.startTime}
-                    onChange={(e) => setCreateForm(prev => ({ ...prev, startTime: e.target.value }))}
+                    onChange={(e) => setCreateForm(prev => ({ ...prev, startTime: sanitizeTextInput(e.target.value, 30) }))}
                     className="w-full bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2 text-nafas-silt"
                   />
                 </div>
@@ -1029,9 +1035,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                 <input
                   type="text"
                   required
+                  maxLength={200}
                   placeholder="مثال: البصرة — كورنيش العشار، قرب مدخل الميناء التراثي"
                   value={createForm.meetingArea}
-                  onChange={(e) => setCreateForm(prev => ({ ...prev, meetingArea: e.target.value }))}
+                  onChange={(e) => setCreateForm(prev => ({ ...prev, meetingArea: sanitizeTextInput(e.target.value, 200) }))}
                   className="w-full bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2 text-nafas-silt"
                 />
               </div>

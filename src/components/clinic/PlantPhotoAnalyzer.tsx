@@ -4,6 +4,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { nafasAuth } from '@/lib/auth/authService';
 import {
+  compressImageForAiAnalysis,
+  IMAGE_ACCEPT_ATTR,
+  MAX_IMAGE_UPLOAD_BYTES,
+} from '@/lib/security/imageUploadValidator';
+import {
   Camera,
   Sparkles,
   Loader2,
@@ -32,46 +37,6 @@ interface PlantPhotoAnalyzerProps {
   onFallbackToTriage?: () => void;
 }
 
-async function compressImageToBase64(file: File): Promise<{ base64: string; mimeType: string; previewUrl: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('تعذّر قراءة ملف الصورة.'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const img = new Image();
-      img.onerror = () => reject(new Error('الملف المختار ليس صورة صالحة.'));
-      img.onload = () => {
-        const maxDim = 1024;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          const base64 = dataUrl.split(',')[1] || '';
-          resolve({ base64, mimeType: file.type || 'image/jpeg', previewUrl: dataUrl });
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressedUrl = canvas.toDataURL('image/jpeg', 0.84);
-        const base64 = compressedUrl.split(',')[1] || '';
-        resolve({ base64, mimeType: 'image/jpeg', previewUrl: compressedUrl });
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallbackToTriage }) => {
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [imageBase64, setImageBase64] = useState<string>('');
@@ -98,11 +63,18 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
     if (!file) return;
 
     try {
-      const compressed = await compressImageToBase64(file);
+      const compressed = await compressImageForAiAnalysis(file, {
+        maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+        maxDimension: 1024,
+        quality: 0.84,
+      });
       setPreviewUrl(compressed.previewUrl);
       setImageBase64(compressed.base64);
       setMimeType(compressed.mimeType);
     } catch (err: any) {
+      setPreviewUrl('');
+      setImageBase64('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setError(err?.message || 'تعذّر تجهيز الصورة.');
     }
   };
@@ -153,7 +125,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
         body: JSON.stringify({
           imageBase64,
           mimeType,
-          notes: notes.trim(),
+          notes: notes.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 300),
         }),
       });
 
@@ -220,7 +192,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT_ATTR}
             capture="environment"
             onChange={handleFileChange}
             className="hidden"

@@ -14,6 +14,7 @@ import {
 } from '@/lib/plantTriage';
 import { botanicalData, getPlantHazard } from '@/lib/plantSearch';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
+import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   X, 
   AlertTriangle, 
@@ -1006,8 +1007,9 @@ export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
                     </p>
 
                     <textarea
+                      maxLength={500}
                       value={referralText}
-                      onChange={(e) => setReferralText(e.target.value)}
+                      onChange={(e) => setReferralText(sanitizeTextInput(e.target.value, 500, true))}
                       placeholder="صف أي تفاصيل إضافية عن النبتة أو الأعراض..."
                       rows={2}
                       className="w-full p-3 rounded-xl border border-stone-300 bg-white text-stone-900 text-xs focus:ring-2 focus:ring-nafas-blue outline-none"

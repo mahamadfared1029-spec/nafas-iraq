@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNafas } from '@/lib/store';
 import { PlantRecord, ProblemRecord, SeasonalCareRecord } from '@/types/plants';
 import { getAssetUrl } from '@/lib/basePath';
+import { isSafeHttpUrl, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   botanicalData, 
   searchAndFilterPlants, 
@@ -135,7 +136,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
     const handleOrchidMessage = (e: MessageEvent) => {
       // Validate origin, iframe source and data shape
       const allowedOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-      if (e.origin !== allowedOrigin && e.origin !== 'null' && allowedOrigin !== '') return;
+      if (allowedOrigin && allowedOrigin !== 'null' && e.origin !== allowedOrigin) return;
       if (orchidIframeRef.current && e.source !== orchidIframeRef.current.contentWindow) return;
       if (!e.data || typeof e.data !== 'object') return;
 
@@ -414,7 +415,8 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => setSearchQuery(sanitizeTextInput(e.target.value, 100))}
+                  maxLength={100}
                   placeholder="ابحث باسم النبات (مثال: الدفلة، السدر، الخروع، النعناع...)"
                   className="w-full pr-12 pl-10 py-3.5 rounded-2xl border border-stone-300 bg-white text-xs sm:text-sm text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none"
                 />
@@ -1046,7 +1048,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                       <p className="text-stone-600 text-[11px] leading-relaxed">{src.citation}</p>
                     </div>
 
-                    {src.url && (
+                    {isSafeHttpUrl(src.url) && (
                       <a
                         href={src.url}
                         target="_blank"

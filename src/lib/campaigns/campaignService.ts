@@ -10,6 +10,7 @@
 
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 import { nafasAuth } from '../auth/authService';
+import { sanitizeAndTrim } from '../security/inputSanitizer';
 import { VolunteerCampaign, UserRegistration, IssuedCertificate, CampaignType, CampaignStatus } from '@/types';
 import { INITIAL_CAMPAIGNS, IRAQ_GOVERNORATES } from '../constants';
 
@@ -122,6 +123,23 @@ class CampaignService {
       throw new Error('خدمة إنشاء الحملات تتطلب الاتصال بقاعدة بيانات نَفَس (Supabase). تعذر حفظ الحملة.');
     }
 
+    const cleanTitleAr = sanitizeAndTrim(payload.titleAr || '', 140);
+    const cleanTitleKu = payload.titleKu ? sanitizeAndTrim(payload.titleKu, 140) : null;
+    const cleanTitleEn = payload.titleEn ? sanitizeAndTrim(payload.titleEn, 140) : null;
+    const cleanDescriptionAr = sanitizeAndTrim(payload.descriptionAr || '', 1500, true);
+    const cleanMeetingArea = sanitizeAndTrim(payload.meetingArea || '', 200);
+    const cleanStartTime = sanitizeAndTrim(payload.startTime || '', 30);
+
+    if (cleanTitleAr.length < 4) {
+      throw new Error('عنوان الحملة يجب أن لا يقل عن 4 أحرف.');
+    }
+    if (cleanDescriptionAr.length < 10) {
+      throw new Error('وصف الحملة يجب أن لا يقل عن 10 أحرف.');
+    }
+    if (cleanMeetingArea.length < 3) {
+      throw new Error('يرجى تحديد نقطة التجمع الميدانية.');
+    }
+
     const supabase = getSupabaseClient();
     const id = `CMP-${payload.governorateId.toUpperCase().slice(0, 3)}-${Date.now().toString(36).toUpperCase()}`;
 
@@ -129,17 +147,17 @@ class CampaignService {
       .from('campaigns')
       .insert({
         id,
-        title_ar: payload.titleAr,
-        title_ku: payload.titleKu || null,
-        title_en: payload.titleEn || null,
-        description_ar: payload.descriptionAr,
+        title_ar: cleanTitleAr,
+        title_ku: cleanTitleKu || null,
+        title_en: cleanTitleEn || null,
+        description_ar: cleanDescriptionAr,
         campaign_type: payload.campaignType,
         governorate_id: payload.governorateId,
-        meeting_area: payload.meetingArea,
+        meeting_area: cleanMeetingArea,
         meeting_lat: payload.meetingLat || null,
         meeting_lng: payload.meetingLng || null,
         campaign_date: payload.date,
-        start_time: payload.startTime,
+        start_time: cleanStartTime,
         duration_hours: payload.durationHours,
         volunteer_capacity: payload.volunteerCapacity,
         target_trees: payload.targetTrees || 0,

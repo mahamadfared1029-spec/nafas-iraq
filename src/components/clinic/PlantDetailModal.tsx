@@ -3,6 +3,7 @@
 import React from 'react';
 import { PlantRecord, HazardRecord, SourceRecord } from '@/types/plants';
 import { getPlantHazard, botanicalData } from '@/lib/plantSearch';
+import { isSafeHttpUrl } from '@/lib/security/inputSanitizer';
 import { 
   X, 
   ShieldAlert, 
@@ -377,7 +378,7 @@ export const PlantDetailModal: React.FC<PlantDetailModalProps> = ({
                       <div className="text-stone-500 text-[11px]">{src.citation}</div>
                       <div className="text-[10px] text-stone-400">درجة الدليل: {src.evidence_tier}</div>
                     </div>
-                    {src.url && (
+                    {isSafeHttpUrl(src.url) && (
                       <a
                         href={src.url}
                         target="_blank"

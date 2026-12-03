@@ -5,6 +5,7 @@ import { X, Send, Sparkles, ArrowLeft } from 'lucide-react';
 import { getAssetUrl } from '@/lib/basePath';
 import { searchAndFilterPlants, getPlantHazard } from '@/lib/plantSearch';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
+import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 
 interface AssistantAction {
   label: string;
@@ -457,8 +458,9 @@ export const NafasAssistantWidget: React.FC<NafasAssistantWidgetProps> = ({
           >
             <input
               type="text"
+              maxLength={400}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => setInput(sanitizeTextInput(e.target.value, 400))}
               placeholder="اكتب رسالتك أو سؤالك هنا..."
               className="flex-1 px-3 py-2 rounded-xl bg-nafas-sand/25 border border-stone-200 text-xs text-stone-900 outline-none focus:ring-2 focus:ring-nafas-blue"
             />

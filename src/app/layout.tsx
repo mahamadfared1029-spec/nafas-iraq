@@ -77,7 +77,7 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-nafas-cream/40 text-nafas-ink">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
         />
         <NafasProvider>
           {children}

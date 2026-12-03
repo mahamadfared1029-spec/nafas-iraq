@@ -1,6 +1,8 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase/client';
+import { isSafeName, sanitizeAndTrim } from './security/inputSanitizer';
 
 export type CommunityTreeType = 'palm' | 'sidr' | 'oak' | 'orange';
+const VALID_TREE_TYPES: readonly CommunityTreeType[] = ['palm', 'sidr', 'oak', 'orange'];
 
 export interface CommunityTree {
   id: string;
@@ -84,7 +86,15 @@ function readLocalTrees(): CommunityTree[] {
     const raw = window.localStorage.getItem(LOCAL_TREES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is CommunityTree => Boolean(t && typeof t === 'object' && typeof t.id === 'string' && typeof t.authorName === 'string'))
+      .map((t) => ({
+        ...t,
+        authorName: sanitizeAndTrim(t.authorName, 40) || 'متطوع',
+        message: sanitizeAndTrim(typeof t.message === 'string' ? t.message : '', 120),
+        treeType: VALID_TREE_TYPES.includes(t.treeType) ? t.treeType : 'palm',
+      }));
   } catch {
     return [];
   }
@@ -152,9 +162,11 @@ export const communityTreesService = {
   },
 
   async upsertTree(input: UpsertCommunityTreeInput): Promise<{ tree: CommunityTree; source: 'supabase' | 'local' }> {
-    const cleanName = input.authorName.trim().slice(0, 40);
-    const cleanMessage = input.message.trim().slice(0, 120);
+    const cleanName = sanitizeAndTrim(input.authorName || '', 40);
+    const cleanMessage = sanitizeAndTrim(input.message || '', 120);
+    const safeTreeType: CommunityTreeType = VALID_TREE_TYPES.includes(input.treeType) ? input.treeType : 'palm';
     if (!cleanName) throw new Error('يرجى كتابة الاسم.');
+    if (!isSafeName(cleanName, 1, 40)) throw new Error('يرجى إدخال اسم صالح دون رموز غير مسموحة.');
     if (!cleanMessage) throw new Error('يرجى كتابة رسالة قصيرة على الشجرة.');
 
     const actorId = this.getCurrentActorId(input.userId);
@@ -174,7 +186,7 @@ export const communityTreesService = {
                 governorate_id: input.governorateId,
                 lat: typeof input.lat === 'number' && Number.isFinite(input.lat) ? input.lat : null,
                 lng: typeof input.lng === 'number' && Number.isFinite(input.lng) ? input.lng : null,
-                tree_type: input.treeType,
+                tree_type: safeTreeType,
                 message: cleanMessage,
                 is_admin: Boolean(input.isAdmin),
                 updated_at: now,
@@ -205,7 +217,7 @@ export const communityTreesService = {
             governorateId: input.governorateId,
             lat: typeof input.lat === 'number' && Number.isFinite(input.lat) ? input.lat : existing[idx].lat ?? null,
             lng: typeof input.lng === 'number' && Number.isFinite(input.lng) ? input.lng : existing[idx].lng ?? null,
-            treeType: input.treeType,
+            treeType: safeTreeType,
             message: cleanMessage,
             isAdmin: Boolean(input.isAdmin || existing[idx].isAdmin),
             updatedAt: now,
@@ -220,7 +232,7 @@ export const communityTreesService = {
             governorateId: input.governorateId,
             lat: typeof input.lat === 'number' && Number.isFinite(input.lat) ? input.lat : null,
             lng: typeof input.lng === 'number' && Number.isFinite(input.lng) ? input.lng : null,
-            treeType: input.treeType,
+            treeType: safeTreeType,
             message: cleanMessage,
             isAdmin: Boolean(input.isAdmin),
             createdAt: now,

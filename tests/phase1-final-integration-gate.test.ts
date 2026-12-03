@@ -407,7 +407,8 @@ describe('PHASE 1 FINAL INTEGRATION & SECURITY GATE ACCEPTANCE', () => {
     await expect(nafasAuth.listUsers()).rejects.toThrow(/403 Forbidden/i);
 
     // 3. Citizen submits report with real image file and GPS location
-    const testImageFile = new File(['binary-jpeg-data'], 'oil-slick.jpg', { type: 'image/jpeg' });
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+    const testImageFile = new File([jpegBytes], 'oil-slick.jpg', { type: 'image/jpeg' });
     const submissionResult = await nafasReports.submitReport({
       title: 'تسرب نفطي كثيف في شط العرب قرب ميناء المعقل',
       description: 'بقعة زيوت عائمة تهدد التنوع الأحيائي ومحطات تحلية المياه، يرجى التدخل العاجل',

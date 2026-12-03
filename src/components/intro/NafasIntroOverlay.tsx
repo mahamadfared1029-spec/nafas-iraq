@@ -65,6 +65,13 @@ export default function NafasIntroOverlay() {
 
     // Listen to postMessage from iframe
     const handleMessage = (event: MessageEvent) => {
+      const allowedOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+      if (allowedOrigin && allowedOrigin !== 'null' && event.origin !== allowedOrigin) {
+        return;
+      }
+      if (iframeRef.current && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
       if (
         event.data === 'NAFAS_INTRO_DONE' ||
         event.data?.type === 'NAFAS_INTRO_DONE' ||

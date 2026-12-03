@@ -17,6 +17,19 @@ import {
 import { nafasAuth } from '@/lib/auth/authService';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
+import {
+  IMAGE_ACCEPT_ATTR,
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageFileSync,
+  validateImageMagicBytes,
+} from '@/lib/security/imageUploadValidator';
+import {
+  isSafeName,
+  isValidPhone,
+  sanitizeAndTrim,
+  sanitizePhone,
+  sanitizeTextInput,
+} from '@/lib/security/inputSanitizer';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -89,9 +102,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
     if (!file) return;
     setError(null);
     try {
+      const syncCheck = validateImageFileSync(file, MAX_IMAGE_UPLOAD_BYTES);
+      if (!syncCheck.valid) {
+        throw new Error(syncCheck.error || 'ملف الصورة غير صالح.');
+      }
+      const magicCheck = await validateImageMagicBytes(file);
+      if (!magicCheck.valid) {
+        throw new Error(magicCheck.error || 'ملف الصورة غير صالح.');
+      }
       const dataUrl = await resizeAvatarToDataUrl(file);
       setAvatarUrl(dataUrl);
     } catch (err: any) {
+      e.target.value = '';
       setError(err?.message || 'تعذر تحميل الصورة.');
     }
   };
@@ -101,19 +123,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
     setError(null);
     setSuccess(null);
 
-    if (fullName.trim().length < 2) {
-      setError('يرجى إدخال الاسم الكامل.');
+    const cleanFullName = sanitizeAndTrim(fullName, 80);
+    if (!isSafeName(cleanFullName, 2, 80)) {
+      setError('يرجى إدخال اسم كامل صالح (2 إلى 80 حرفاً) دون رموز غير مسموحة.');
+      return;
+    }
+
+    const cleanPhone = sanitizePhone(phone, 24).trim();
+    if (cleanPhone && !isValidPhone(cleanPhone)) {
+      setError('يرجى إدخال رقم هاتف صالح.');
       return;
     }
 
     setSaving(true);
     try {
       await nafasAuth.updateProfile({
-        fullName: fullName.trim(),
+        fullName: cleanFullName,
         governorateId,
-        specialty: specialty.trim(),
-        phone: phone.trim(),
-        bio: bio.trim(),
+        specialty: sanitizeAndTrim(specialty, 100),
+        phone: cleanPhone,
+        bio: sanitizeAndTrim(bio, 500, true),
         avatarUrl
       });
       setSuccess('تم حفظ الملف الشخصي بنجاح!');
@@ -207,7 +236,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={IMAGE_ACCEPT_ATTR}
               onChange={handleAvatarChange}
               className="hidden"
             />
@@ -225,8 +254,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
             <input
               type="text"
               required
+              maxLength={80}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => setFullName(sanitizeTextInput(e.target.value, 80))}
               placeholder="الاسم الثلاثي أو اللقب"
               className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none"
             />
@@ -259,8 +289,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               </label>
               <input
                 type="text"
+                maxLength={100}
                 value={specialty}
-                onChange={(e) => setSpecialty(e.target.value)}
+                onChange={(e) => setSpecialty(sanitizeTextInput(e.target.value, 100))}
                 placeholder="مثال: تشجير، زراعة، تصوير..."
                 className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none"
               />
@@ -275,8 +306,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
             </label>
             <input
               type="tel"
+              maxLength={24}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => setPhone(sanitizePhone(e.target.value, 24))}
               placeholder="0770 000 0000"
               dir="ltr"
               className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none text-left"
@@ -291,8 +323,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
             </label>
             <textarea
               rows={3}
+              maxLength={500}
               value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              onChange={(e) => setBio(sanitizeTextInput(e.target.value, 500, true))}
               placeholder="اكتب نبذة قصيرة عن اهتماماتك البيئية أو مهاراتك..."
               className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-xs text-stone-900 focus:ring-2 focus:ring-nafas-blue outline-none resize-none"
             />

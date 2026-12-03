@@ -18,6 +18,7 @@ import {
 } from './constants';
 import { TRANSLATIONS, TranslationDictionary } from './i18n';
 import { NafasApiClient } from './server/apiClient';
+import { sanitizeAndTrim } from './security/inputSanitizer';
 
 export interface UserPassport {
   userName: string;
@@ -126,7 +127,29 @@ export function NafasProvider({ children }: { children: React.ReactNode }) {
         const saved = localStorage.getItem('nafas_user_reports');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed)) {
+            return parsed
+              .filter(
+                (r): r is EnvironmentalReport =>
+                  Boolean(
+                    r &&
+                      typeof r === 'object' &&
+                      typeof r.id === 'string' &&
+                      typeof r.title === 'string' &&
+                      typeof r.governorateId === 'string' &&
+                      typeof r.lat === 'number' &&
+                      Number.isFinite(r.lat) &&
+                      typeof r.lng === 'number' &&
+                      Number.isFinite(r.lng)
+                  )
+              )
+              .map((r) => ({
+                ...r,
+                title: sanitizeAndTrim(r.title, 140),
+                description: sanitizeAndTrim(typeof r.description === 'string' ? r.description : '', 1500, true),
+                neighborhood: sanitizeAndTrim(typeof r.neighborhood === 'string' ? r.neighborhood : '', 120),
+              }));
+          }
         }
       } catch (e) {}
     }

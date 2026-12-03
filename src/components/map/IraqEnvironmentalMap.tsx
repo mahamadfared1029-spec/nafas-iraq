@@ -19,6 +19,26 @@ import { PlantRecord } from '@/types/plants';
 import { communityTreesService, CommunityTree, CommunityTreeType } from '@/lib/communityTreesService';
 import { PlantTreeModal } from './PlantTreeModal';
 import { nafasAuth } from '@/lib/auth/authService';
+import { isValidHexColor, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+
+function createGovTooltipElement(nameAr: string, documentedPlantName?: string): HTMLElement {
+  const container = document.createElement('div');
+  container.style.fontFamily = 'inherit';
+  container.style.fontSize = '11px';
+  container.style.fontWeight = 'bold';
+  container.style.color = '#222238';
+  container.textContent = nameAr;
+
+  if (documentedPlantName) {
+    container.appendChild(document.createElement('br'));
+    const plantSpan = document.createElement('span');
+    plantSpan.style.color = '#62467D';
+    plantSpan.style.fontSize = '10px';
+    plantSpan.textContent = `موثق تواجد: ${documentedPlantName}`;
+    container.appendChild(plantSpan);
+  }
+  return container;
+}
 import { 
   MapPin, 
   Filter, 
@@ -324,10 +344,11 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
         crossOrigin: true
       });
     } else if (provider === 'mapbox') {
-      const activeToken = token || mapboxToken;
+      const rawToken = (token || mapboxToken || '').trim();
+      const activeToken = /^[A-Za-z0-9._-]{10,256}$/.test(rawToken) ? rawToken : '';
       if (activeToken) {
         // High-resolution Mapbox Satellite Streets
-        layer = L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/{z}/{x}/{y}?access_token=${activeToken}`, {
+        layer = L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/{z}/{x}/{y}?access_token=${encodeURIComponent(activeToken)}`, {
           attribution: '&copy; <a href="https://www.mapbox.com/">Mapbox</a> &copy; OpenStreetMap',
           maxZoom: 19,
           tileSize: 512,
@@ -510,7 +531,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     const handle3DMessage = (e: MessageEvent) => {
       // Validate origin, iframe source and data shape
       const allowedOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-      if (e.origin !== allowedOrigin && e.origin !== 'null' && allowedOrigin !== '') return;
+      if (allowedOrigin && allowedOrigin !== 'null' && e.origin !== allowedOrigin) return;
       if (map3dIframeRef.current && e.source !== map3dIframeRef.current.contentWindow) return;
       if (!e.data || typeof e.data !== 'object') return;
 
@@ -616,7 +637,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
         });
 
         poly.bindTooltip(
-          `<div style="font-family: inherit; font-size: 11px; font-weight: bold; color: #222238;">${gov.nameAr}</div>`,
+          createGovTooltipElement(gov.nameAr),
           { permanent: false, direction: 'center', className: 'nafas-gov-tooltip' }
         );
 
@@ -820,7 +841,10 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               fillOpacity: 0.45
             });
             poly.setTooltipContent(
-              `<div style="font-family: inherit; font-size: 11px; font-weight: bold; color: #222238;">${gov.nameAr}<br/><span style="color: #62467D; font-size: 10px;">موثق تواجد: ${selectedBotanicalPlant.locale?.common_names?.[0]?.name || selectedBotanicalPlant.taxon.scientific_name}</span></div>`
+              createGovTooltipElement(
+                gov.nameAr,
+                selectedBotanicalPlant.locale?.common_names?.[0]?.name || selectedBotanicalPlant.taxon.scientific_name
+              )
             );
           } else {
             poly.setStyle({
@@ -830,9 +854,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               fillColor: isSat ? '#000000' : '#DFD5C0',
               fillOpacity: isSat ? 0.05 : 0.1
             });
-            poly.setTooltipContent(
-              `<div style="font-family: inherit; font-size: 11px; font-weight: bold; color: #222238;">${gov.nameAr}</div>`
-            );
+            poly.setTooltipContent(createGovTooltipElement(gov.nameAr));
           }
         }
       });
@@ -853,9 +875,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
             fillColor: isSat ? '#FFFFFF' : '#DFD5C0',
             fillOpacity: isSat ? 0.02 : 0.12
           });
-          poly.setTooltipContent(
-            `<div style="font-family: inherit; font-size: 11px; font-weight: bold; color: #222238;">${gov.nameAr}</div>`
-          );
+          poly.setTooltipContent(createGovTooltipElement(gov.nameAr));
         }
       });
 
@@ -938,6 +958,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
         glyphSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`;
       }
 
+      const safeColor = isValidHexColor(pin.color) ? pin.color : '#222238';
       const customIcon = L.divIcon({
         className: 'custom-nafas-pin',
         html: `
@@ -949,7 +970,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
             width: 32px;
             height: 32px;
             border-radius: 50%;
-            background-color: ${pin.color};
+            background-color: ${safeColor};
             box-shadow: 0 4px 10px rgba(0,0,0,0.3);
             border: 2px solid #FFFCF5;
             cursor: pointer;
@@ -1460,7 +1481,8 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               <input
                 type="text"
                 value={tokenInput}
-                onChange={e => setTokenInput(e.target.value)}
+                onChange={e => setTokenInput(sanitizeTextInput(e.target.value, 256).replace(/\s+/g, ''))}
+                maxLength={256}
                 placeholder="pk.eyJ1Ijo..."
                 className="w-full text-xs font-mono px-2.5 py-1.5 rounded-lg border border-stone-300 focus:outline-none focus:ring-1 focus:ring-nafas-blue text-stone-800"
                 dir="ltr"
@@ -1469,7 +1491,8 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const clean = tokenInput.trim();
+                    const clean = sanitizeTextInput(tokenInput, 256).replace(/[^A-Za-z0-9._-]/g, '');
+                    setTokenInput(clean);
                     setMapboxToken(clean);
                     if (typeof window !== 'undefined') {
                       if (clean) {

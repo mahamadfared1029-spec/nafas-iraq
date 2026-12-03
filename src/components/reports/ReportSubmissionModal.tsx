@@ -5,7 +5,8 @@ import { useNafas } from '@/lib/store';
 import { IRAQ_GOVERNORATES, CATEGORY_INFO } from '@/lib/constants';
 import { PollutionCategory, SeverityLevel } from '@/types';
 import { nafasReports } from '@/lib/reports/reportService';
-import { stripImageMetadata } from '@/lib/media/imageSanitizer';
+import { IMAGE_ACCEPT_ATTR, validateAndSanitizeImage } from '@/lib/security/imageUploadValidator';
+import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { 
   X, 
   MapPin, 
@@ -107,7 +108,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
 
   // Real-time hazard keywords detection
   const handleDescriptionChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
+    const val = sanitizeTextInput(e.target.value, 1500, true);
     setDescription(val);
     const hazardKeywords = ['كيميائي', 'سام', 'إطارات', 'طبي', 'حقن', 'أسلاك', 'مستشفى', 'بطاريات', 'غاز', 'حريق'];
     const hasHazard = hazardKeywords.some(k => val.includes(k)) || category === 'burning';
@@ -271,34 +272,13 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
     setImageError(null);
     if (!file) return;
 
-    // Allowed mime types
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
-      setImageError('نوع الملف غير مدعوم. يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
-      return;
-    }
-
-    // Size limit: 10 MB (10,485,760 bytes) matching Supabase Storage bucket policy
-    const maxSize = 10 * 1024 * 1024;
-    if (file.size > maxSize) {
-      setImageError('حجم الصورة يتجاوز الحد المسموح به (10 ميغابايت). يرجى تقليل حجمها.');
-      return;
-    }
-
     try {
-      const sanitized = await stripImageMetadata(file);
+      const sanitized = await validateAndSanitizeImage(file, {
+        maxDimension: 1920,
+        quality: 0.88,
+      });
 
-      // Fail-closed security: Require sanitized.stripped === true
-      if (!sanitized || sanitized.stripped !== true) {
-        setImageError('فشلت معالجة وتجريد بيانات الموقع والكاميرا الحساسة (EXIF) من الصورة. تم رفض الرفع حمايةً لخصوصيتك.');
-        setImageFile(null);
-        setImageFileName('');
-        setImageFileSize(0);
-        setImagePreview('');
-        return;
-      }
-
-      // Revalidate post-conversion file
+      // Revalidate post-conversion file via reportService
       const postValidation = nafasReports.validateImageFile(sanitized.file);
       if (!postValidation.valid) {
         setImageError(postValidation.error || 'ملف الصورة غير صالح بعد تجريد البيانات.');
@@ -306,6 +286,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
         setImageFileName('');
         setImageFileSize(0);
         setImagePreview('');
+        e.target.value = '';
         return;
       }
 
@@ -322,13 +303,17 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
         setImageError('فشلت قراءة ملف الصورة. يرجى المحاولة مجدداً.');
       };
       reader.readAsDataURL(cleanFile);
-    } catch {
+    } catch (err: any) {
       // Fail-closed: Never fall back to unsanitized original file
-      setImageError('تعذر معالجة وتجريد بيانات الصورة الحساسة لحماية الخصوصية. تم إيقاف الرفع التزاماً بضوابط الأمان.');
+      setImageError(
+        err?.message ||
+          'تعذر معالجة وتجريد بيانات الصورة الحساسة لحماية الخصوصية. تم إيقاف الرفع التزاماً بضوابط الأمان.'
+      );
       setImageFile(null);
       setImageFileName('');
       setImageFileSize(0);
       setImagePreview('');
+      e.target.value = '';
     }
   };
 
@@ -366,17 +351,20 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
     }
 
     const selectedGov = IRAQ_GOVERNORATES.find(g => g.id === governorateId) || IRAQ_GOVERNORATES[0];
+    const cleanNeighborhood = sanitizeAndTrim(neighborhood, 120);
+    const cleanTitle = sanitizeAndTrim(title, 140);
+    const cleanDescription = sanitizeAndTrim(description, 1500, true);
 
     setSubmitting(true);
     try {
       // Direct call to authoritative server service
       const res = await nafasReports.submitReport({
-        title: title || `${CATEGORY_INFO[category].labelAr} في ${neighborhood || selectedGov.nameAr}`,
-        description: description || 'تم تسجيل البلاغ الميداني مع إحداثيات الموقع وصور الحالة الأولية.',
+        title: cleanTitle || `${CATEGORY_INFO[category].labelAr} في ${cleanNeighborhood || selectedGov.nameAr}`,
+        description: cleanDescription || 'تم تسجيل البلاغ الميداني مع إحداثيات الموقع وصور الحالة الأولية.',
         category,
         severity,
         governorateId,
-        neighborhood: neighborhood || selectedGov.nameAr,
+        neighborhood: cleanNeighborhood || selectedGov.nameAr,
         lat: coords.lat,
         lng: coords.lng,
         location_source: locationSource || 'manual_picker',
@@ -589,8 +577,9 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                   <input
                     type="text"
                     required
+                    maxLength={120}
                     value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
+                    onChange={(e) => setNeighborhood(sanitizeTextInput(e.target.value, 120))}
                     placeholder="مثال: الكرادة / شارع المسبح"
                     className="w-full text-xs font-arabic bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2.5 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-nafas-blue"
                   />
@@ -780,8 +769,9 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                   <input
                     type="text"
                     required
+                    maxLength={140}
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={(e) => setTitle(sanitizeTextInput(e.target.value, 140))}
                     placeholder="مثال: تراكم مخلفات بلاستيكية تعيق مجرى النهر"
                     className="w-full text-xs font-arabic bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-2.5 text-nafas-silt focus:outline-none focus:ring-2 focus:ring-nafas-blue"
                   />
@@ -793,6 +783,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                   </label>
                   <textarea
                     rows={3}
+                    maxLength={1500}
                     value={description}
                     onChange={handleDescriptionChange}
                     placeholder="صف حجم التراكم، المخاطر المترتبة، وإذا كان هناك حرق أو روائح منبعثة..."
@@ -832,7 +823,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                   <label className="border-2 border-dashed border-nafas-reed/40 hover:border-nafas-blue/60 rounded-2xl p-5 text-center bg-nafas-sand/40 hover:bg-nafas-sand/70 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors group">
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept={IMAGE_ACCEPT_ATTR}
                       onChange={handleImageUpload}
                       className="hidden"
                     />
