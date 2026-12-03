@@ -929,18 +929,46 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     }
   }, [mapLayerMode, selectedBotanicalPlantId, botanicalDistributionInfo, filteredPins, basemapProvider, communityTrees, reports]);
 
-  // Smooth fly-to on governorate change
+  // Smooth fly-to on governorate change (guard against hidden 0x0 Leaflet container)
   useEffect(() => {
-    if (!leafletMapRef.current) return;
-    if (selectedGovernorateId === 'all') {
-      leafletMapRef.current.flyTo([33.22, 44.0], 6.5, { duration: 1.0 });
-    } else {
-      const gov = IRAQ_GOVERNORATES.find(g => g.id === selectedGovernorateId);
-      if (gov) {
-        leafletMapRef.current.flyTo([gov.lat, gov.lng], gov.zoom || 11, { duration: 1.2 });
-      }
+    const map = leafletMapRef.current;
+    if (!map) return;
+
+    const targetLat =
+      selectedGovernorateId === 'all'
+        ? 33.22
+        : IRAQ_GOVERNORATES.find((g) => g.id === selectedGovernorateId)?.lat;
+    const targetLng =
+      selectedGovernorateId === 'all'
+        ? 44.0
+        : IRAQ_GOVERNORATES.find((g) => g.id === selectedGovernorateId)?.lng;
+    const targetZoom =
+      selectedGovernorateId === 'all'
+        ? 6.5
+        : IRAQ_GOVERNORATES.find((g) => g.id === selectedGovernorateId)?.zoom || 11;
+
+    if (
+      typeof targetLat !== 'number' ||
+      typeof targetLng !== 'number' ||
+      !Number.isFinite(targetLat) ||
+      !Number.isFinite(targetLng)
+    ) {
+      return;
     }
-  }, [selectedGovernorateId]);
+
+    try {
+      const size = typeof map.getSize === 'function' ? map.getSize() : null;
+      if (!size || size.x <= 0 || size.y <= 0 || mapLayerMode !== 'gis') {
+        map.setView([targetLat, targetLng], targetZoom, { animate: false });
+      } else {
+        map.flyTo([targetLat, targetLng], targetZoom, {
+          duration: selectedGovernorateId === 'all' ? 1.0 : 1.2,
+        });
+      }
+    } catch {
+      // Ignore transient Leaflet projection errors while container is hidden
+    }
+  }, [selectedGovernorateId, mapLayerMode]);
 
   // Render Category Pins with SVG glyphs
   const renderPins = (L: any, map: any, layer: any, pins: MapPinItem[]) => {
