@@ -494,7 +494,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                   <span>حالة المتابعة الميدانية:</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-amber-900">
-                  تم استلام البلاغ داخل نَفَس للمراجعة، ولم تُؤكَّد إحالته إلى جهة رسمية بعد.
+                  تم استلام بلاغك بنجاح برقم التتبع ({submittedTracking}) — البلاغ الآن في صندوق مراجعة المشرف، وسيُنشر كدبوس على الخريطة فور التحقق منه واعتماده.
                 </p>
                 {isHazardousDetected && (
                   <p className="text-[11px] font-bold text-red-700 pt-1 border-t border-amber-200/60">

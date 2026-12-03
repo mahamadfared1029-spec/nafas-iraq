@@ -450,7 +450,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
           {isCanvaMode ? (
             <div
               id="nafas-certificate-print-area"
-              className="relative w-full aspect-[297/210] rounded-xl overflow-hidden shadow-xl border border-[#6B463B]/30 bg-white select-none"
+              className="nafas-print-certificate-sheet relative w-full aspect-[297/210] rounded-xl overflow-hidden shadow-xl border border-[#6B463B]/30 bg-white select-none"
             >
               <img
                 src={certificate.templateImageUrl}
@@ -509,53 +509,53 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
           ) : (
             <div
               id="nafas-certificate-print-area"
-              className="relative w-full aspect-[297/210] rounded-xl overflow-hidden shadow-xl bg-gradient-to-br from-[#F7F1E7] via-white to-[#F7F1E7] p-4 sm:p-8 flex flex-col justify-between text-center border-4 border-[#6B463B]"
+              className="nafas-print-certificate-sheet relative w-full aspect-[297/210] rounded-xl overflow-hidden shadow-xl bg-gradient-to-br from-[#F7F1E7] via-white to-[#F7F1E7] p-3 sm:p-6 flex flex-col justify-between text-center border-4 border-[#6B463B]"
               dir="rtl"
             >
               {/* Inner Decorative Copper & Lilac Borders */}
-              <div className="absolute inset-2 sm:inset-3 border-2 border-[#C66F50]/80 rounded-lg pointer-events-none" />
-              <div className="absolute inset-3.5 sm:inset-5 border border-[#B797D0]/70 rounded-md pointer-events-none" />
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 w-40 sm:w-56 h-2 bg-[#62467D] rounded-b-md pointer-events-none" />
+              <div className="absolute inset-2 sm:inset-2.5 border-2 border-[#C66F50]/80 rounded-lg pointer-events-none" />
+              <div className="absolute inset-3 sm:inset-4 border border-[#B797D0]/70 rounded-md pointer-events-none" />
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 w-40 sm:w-52 h-1.5 bg-[#62467D] rounded-b-md pointer-events-none" />
 
               {/* Subtle Center Watermark */}
               <div className="absolute inset-0 flex items-center justify-center opacity-[0.045] pointer-events-none">
-                <OrchidMotif className="w-64 h-64 sm:w-80 sm:h-80 text-[#62467D]" />
+                <OrchidMotif className="w-56 h-56 sm:w-72 sm:h-72 text-[#62467D]" />
               </div>
 
               {/* Header */}
-              <div className="relative z-10 flex flex-col items-center gap-1 pt-2">
+              <div className="relative z-10 flex flex-col items-center gap-0.5 pt-1">
                 <NafasLogo variant="icon" size="md" />
                 <div className="text-[10px] sm:text-xs font-extrabold text-[#62467D] tracking-wide">
                   منصة نَفَس للبيئة الاجتماعية • NAFAS SOCIAL ENVIRONMENT PLATFORM
                 </div>
-                <div className="text-[9px] sm:text-[10px] font-mono text-[#6B463B] tracking-widest">
+                <div className="text-[8px] sm:text-[10px] font-mono text-[#6B463B] tracking-widest">
                   ACADEMIC TRAINING &amp; DEVELOPMENT UNIT
                 </div>
-                <h2 className="text-xl sm:text-3xl font-black text-[#222238] mt-1">
+                <h2 className="text-lg sm:text-2xl font-black text-[#222238] mt-0.5">
                   شهادة إتمام ورشة تدريبية
                 </h2>
-                <div className="text-[10px] sm:text-xs font-serif tracking-widest text-[#C66F50] font-bold">
+                <div className="text-[9px] sm:text-[11px] font-serif tracking-widest text-[#C66F50] font-bold">
                   CERTIFICATE OF COMPLETION
                 </div>
               </div>
 
               {/* Body */}
-              <div className="relative z-10 space-y-1.5 sm:space-y-2.5 my-auto px-4 sm:px-12">
-                <p className="text-xs sm:text-sm font-semibold text-[#6B463B]">
+              <div className="relative z-10 space-y-1 sm:space-y-1.5 my-auto px-3 sm:px-10">
+                <p className="text-[11px] sm:text-sm font-semibold text-[#6B463B]">
                   تشهد منصة نَفَس للبيئة الاجتماعية بأن المشارك / المشاركة:
                 </p>
                 <div
-                  className={`${nameFontSizeClass} font-black text-[#222238] border-b-2 border-[#B797D0]/60 pb-1.5 px-4 inline-block max-w-full break-words`}
+                  className={`${nameFontSizeClass} font-black text-[#222238] border-b-2 border-[#B797D0]/60 pb-1 px-4 inline-block max-w-full break-words`}
                 >
                   {certificate.participantName}
                 </div>
-                <p className="text-[11px] sm:text-sm text-[#222238]/90">
+                <p className="text-[10px] sm:text-xs text-[#222238]/90">
                   قد أتمّ بنجاح متطلبات الورشة التدريبية المعتمدة بعنوان:
                 </p>
                 <div className={`${titleFontSizeClass} font-black text-[#62467D] leading-snug`}>
                   «{certificate.workshopTitle}»
                 </div>
-                <div className="text-[10px] sm:text-xs font-semibold text-[#6B463B] flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                <div className="text-[9px] sm:text-xs font-semibold text-[#6B463B] flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5">
                   <span>نظام التدريب: {certificate.deliveryMode}</span>
                   <span>·</span>
                   <span>المدة: {certificate.durationLabel}</span>
@@ -565,18 +565,18 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
               </div>
 
               {/* Bottom Signature Row + Official Seal + Scannable QR */}
-              <div className="relative z-10 grid grid-cols-12 items-end gap-2 pt-2 pb-1 px-2 sm:px-6">
+              <div className="relative z-10 grid grid-cols-12 items-end gap-2 pt-1 pb-1.5 px-2 sm:px-5">
                 {/* Instructor 1 */}
                 <div className="col-span-4 flex flex-col items-center">
                   <TrainerSignatureSvg
                     signatureKey={firstInstructor.signatureKey}
-                    className="w-24 sm:w-36 h-9 sm:h-11 -mb-1"
+                    className="w-20 sm:w-32 h-8 sm:h-10 -mb-1"
                   />
-                  <div className="w-full max-w-[170px] border-t border-[#6B463B]/60 pt-1">
-                    <div className="text-[10px] sm:text-xs font-black text-[#222238]">
+                  <div className="w-full max-w-[165px] border-t border-[#6B463B]/60 pt-1">
+                    <div className="text-[9px] sm:text-xs font-black text-[#222238]">
                       {firstInstructor.name}
                     </div>
-                    <div className="text-[9px] sm:text-[10px] text-[#6B463B] font-semibold">
+                    <div className="text-[8px] sm:text-[10px] text-[#6B463B] font-semibold">
                       {firstInstructor.role}
                     </div>
                   </div>
@@ -584,16 +584,16 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
 
                 {/* Center Seal */}
                 <div className="col-span-3 flex flex-col items-center justify-center">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-[#62467D] bg-[#F7F1E7] flex flex-col items-center justify-center p-1 shadow-inner ring-2 ring-[#C66F50]/40 ring-offset-2">
-                    <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#62467D]" />
-                    <span className="text-[8px] sm:text-[9px] font-black text-[#62467D] leading-tight mt-0.5">
+                  <div className="w-14 h-14 sm:w-18 sm:h-18 rounded-full border-2 border-[#62467D] bg-[#F7F1E7] flex flex-col items-center justify-center p-1 shadow-inner ring-2 ring-[#C66F50]/40 ring-offset-1">
+                    <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#62467D]" />
+                    <span className="text-[7px] sm:text-[8px] font-black text-[#62467D] leading-tight mt-0.5">
                       الختم الأكاديمي
                     </span>
-                    <span className="text-[7px] sm:text-[8px] font-bold text-[#6B463B]">
+                    <span className="text-[6px] sm:text-[7px] font-bold text-[#6B463B]">
                       المعتمد — نَفَس
                     </span>
                   </div>
-                  <div className="text-[8px] sm:text-[9px] font-mono text-[#6B463B] mt-1 truncate max-w-full">
+                  <div className="text-[7px] sm:text-[8px] font-mono text-[#6B463B] mt-0.5 truncate max-w-full">
                     {certificate.digitalSealHash}
                   </div>
                 </div>
@@ -602,13 +602,13 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
                 <div className="col-span-3 flex flex-col items-center">
                   <TrainerSignatureSvg
                     signatureKey={secondInstructor.signatureKey}
-                    className="w-24 sm:w-36 h-9 sm:h-11 -mb-1"
+                    className="w-20 sm:w-32 h-8 sm:h-10 -mb-1"
                   />
-                  <div className="w-full max-w-[170px] border-t border-[#6B463B]/60 pt-1">
-                    <div className="text-[10px] sm:text-xs font-black text-[#222238]">
+                  <div className="w-full max-w-[165px] border-t border-[#6B463B]/60 pt-1">
+                    <div className="text-[9px] sm:text-xs font-black text-[#222238]">
                       {secondInstructor.name}
                     </div>
-                    <div className="text-[9px] sm:text-[10px] text-[#6B463B] font-semibold">
+                    <div className="text-[8px] sm:text-[10px] text-[#6B463B] font-semibold">
                       {secondInstructor.role}
                     </div>
                   </div>
@@ -616,17 +616,17 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
 
                 {/* Real Scannable QR Code */}
                 <div className="col-span-2 flex flex-col items-center justify-end">
-                  <div className="bg-white p-1 sm:p-1.5 rounded-lg border border-[#B797D0]/60 shadow-sm">
+                  <div className="bg-white p-1 rounded-lg border border-[#B797D0]/60 shadow-sm">
                     {qrDataUrl ? (
                       <img
                         src={qrDataUrl}
                         alt={`QR Code ${certificate.verificationCode}`}
-                        className="w-14 h-14 sm:w-20 sm:h-20 block"
+                        className="w-12 h-12 sm:w-16 sm:h-16 block"
                       />
                     ) : (
-                      <div className="w-14 h-14 sm:w-20 sm:h-20 bg-stone-100 animate-pulse rounded" />
+                      <div className="w-12 h-12 sm:w-16 sm:h-16 bg-stone-100 animate-pulse rounded" />
                     )}
-                    <div className="text-[7px] sm:text-[9px] font-mono font-bold text-[#222238] mt-0.5 text-center truncate">
+                    <div className="text-[6px] sm:text-[8px] font-mono font-bold text-[#222238] mt-0.5 text-center truncate">
                       {certificate.verificationCode}
                     </div>
                   </div>

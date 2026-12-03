@@ -111,10 +111,10 @@ export const IraqVectorMap: React.FC<IraqVectorMapProps> = ({
     const list: VectorReportEntry[] = [];
     const acceptedIds = new Set<string>();
 
-    // 1. Process public/permitted reports from store
+    // 1. Process ONLY approved/published reports from store
     reports.forEach(r => {
-      // Must be permitted for public publication and not rejected
-      if (r.status === 'rejected') return;
+      // Must be approved/published and not archived
+      if ((r.status !== 'verified' && r.status !== 'in_progress' && r.status !== 'resolved') || r.isArchived) return;
       if (!Number.isFinite(r.lat) || !Number.isFinite(r.lng)) return;
       if (r.lat < 28 || r.lat > 39 || r.lng < 38 || r.lng > 50) return;
 

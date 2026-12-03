@@ -76,6 +76,7 @@ interface MapProps {
   onOpenReportModalWithCoords?: (lat: number, lng: number, governorateId: string) => void;
   onSelectPinItem?: (item: MapPinItem) => void;
   onNavigateToCampaigns?: () => void;
+  onRequireAuth?: (notice?: string) => void;
 }
 
 export const IraqEnvironmentalMap: React.FC<MapProps> = ({
@@ -83,7 +84,8 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
   onSelectReport,
   onOpenReportModalWithCoords,
   onSelectPinItem,
-  onNavigateToCampaigns
+  onNavigateToCampaigns,
+  onRequireAuth
 }) => {
   const { 
     reports, 
@@ -134,10 +136,25 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
   // NAFAS Forest ("غابة نَفَس") community trees state
   const [communityTrees, setCommunityTrees] = useState<CommunityTree[]>([]);
+  const communityTreesRef = useRef<CommunityTree[]>([]);
   const [plantTreeModalOpen, setPlantTreeModalOpen] = useState(false);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [authUserName, setAuthUserName] = useState<string>('');
   const [authUserIsAdmin, setAuthUserIsAdmin] = useState<boolean>(false);
+  const authUserIsAdminRef = useRef<boolean>(false);
+  const reportsRef = useRef<EnvironmentalReport[]>(reports);
+
+  useEffect(() => {
+    communityTreesRef.current = communityTrees;
+  }, [communityTrees]);
+
+  useEffect(() => {
+    authUserIsAdminRef.current = authUserIsAdmin;
+  }, [authUserIsAdmin]);
+
+  useEffect(() => {
+    reportsRef.current = reports;
+  }, [reports]);
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
@@ -159,13 +176,21 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     [communityTrees, currentActorId]
   );
 
-  const sendCommunityTreesTo3D = (trees: CommunityTree[], animateTreeId?: string) => {
+  const sendCommunityTreesTo3D = (
+    trees: CommunityTree[],
+    animateTreeId?: string,
+    viewerIsAdminOverride?: boolean
+  ) => {
     try {
       const cw = map3dIframeRef.current?.contentWindow as any;
       if (!cw || typeof window === 'undefined') return;
       const mine = trees.find((t) => t.userId === currentActorId) || null;
+      const isViewerAdmin =
+        typeof viewerIsAdminOverride === 'boolean'
+          ? viewerIsAdminOverride
+          : authUserIsAdminRef.current;
       if (typeof cw.NAFAS_MAP?.syncCommunityTrees === 'function') {
-        cw.NAFAS_MAP.syncCommunityTrees(trees, mine?.id || null, animateTreeId || null);
+        cw.NAFAS_MAP.syncCommunityTrees(trees, mine?.id || null, animateTreeId || null, isViewerAdmin);
       }
       const targetOrigin =
         window.location.origin && window.location.origin !== 'null'
@@ -177,6 +202,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
           trees,
           currentUserTreeId: mine?.id || null,
           animateTreeId: animateTreeId || null,
+          isViewerAdmin,
         },
         targetOrigin
       );
@@ -213,7 +239,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     if (map3dLoaded) {
       sendCommunityTreesTo3D(communityTrees);
     }
-  }, [communityTrees, map3dLoaded, currentActorId]);
+  }, [communityTrees, map3dLoaded, currentActorId, authUserIsAdmin]);
 
   useEffect(() => {
     if (map3dLoaded) {
@@ -395,8 +421,10 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
   // Combine pins with live reports and campaigns from store
   const allMapPins = useMemo(() => {
-    // Convert store reports into pin items
-    const storeReportPins: MapPinItem[] = reports.map(r => ({
+    // Convert ONLY approved/published store reports into public pin items
+    const storeReportPins: MapPinItem[] = reports
+      .filter((r) => (r.status === 'verified' || r.status === 'in_progress' || r.status === 'resolved') && !r.isArchived)
+      .map(r => ({
       id: `report-${r.id}`,
       type: 'pollution',
       title: r.title,
@@ -492,9 +520,9 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
       if (cw.NAFAS_MAP && typeof cw.NAFAS_MAP.setRecords === 'function') {
         const records: Array<{ id: string; title: string; lat: number; lon: number; type: 'tree' | 'clean' | 'report' }> = [];
         
-        // Push only active, non-archived authentic reports with genuine geographic coordinates within Iraq bounds
-        reports.forEach(r => {
-          if (r.status === 'archived' || r.status === 'rejected' || r.isArchived) return;
+        // Push ONLY approved/published authentic reports with genuine geographic coordinates within Iraq bounds
+        reportsRef.current.forEach(r => {
+          if ((r.status !== 'verified' && r.status !== 'in_progress' && r.status !== 'resolved') || r.isArchived) return;
           if (typeof r.lat === 'number' && typeof r.lng === 'number' &&
               r.lat >= 28.5 && r.lat <= 38.5 && r.lng >= 38.0 && r.lng <= 49.5) {
             records.push({
@@ -539,8 +567,24 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
       if (e.data.type === 'nafas:3d-ready') {
         setMap3dLoaded(true);
-        sendCommunityTreesTo3D(communityTrees);
+        sendCommunityTreesTo3D(communityTreesRef.current, undefined, authUserIsAdminRef.current);
         sync3dMapRecords();
+      } else if (e.data.type === 'nafas:admin-delete-tree') {
+        const treeId = e.data.detail?.treeId;
+        if (treeId && typeof treeId === 'string' && authUserIsAdminRef.current) {
+          if (!window.confirm('هل أنت متأكد من إزالة هذه الشجرة من غابة نَفَس؟')) return;
+          communityTreesService
+            .deleteTreeAsAdmin(treeId)
+            .then(() => {
+              const next = communityTreesRef.current.filter((t) => t.id !== treeId);
+              communityTreesRef.current = next;
+              setCommunityTrees(next);
+              sendCommunityTreesTo3D(next, undefined, authUserIsAdminRef.current);
+            })
+            .catch((err: any) => {
+              alert(err?.message || 'تعذر حذف الشجرة.');
+            });
+        }
       } else if (e.data.type === 'nafas:province-select') {
         const { name } = e.data.detail || {};
         if (name && typeof name === 'string') {
@@ -1134,7 +1178,13 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               {!myCommunityTree ? (
                 <button
                   type="button"
-                  onClick={() => setPlantTreeModalOpen(true)}
+                  onClick={() => {
+                    if (!authUserId && onRequireAuth) {
+                      onRequireAuth('يرجى تسجيل الدخول أو إنشاء حساب مواطن لغرس شجرتك في غابة نَفَس ومشاركتها مع الجميع.');
+                      return;
+                    }
+                    setPlantTreeModalOpen(true);
+                  }}
                   className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black transition-colors shadow-sm"
                 >
                   🌱 ازرع شجرتك في محافظتك
@@ -1207,7 +1257,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               onLoad={() => {
                 setMap3dLoaded(true);
                 sync3dMapRecords();
-                sendCommunityTreesTo3D(communityTrees);
+                sendCommunityTreesTo3D(communityTreesRef.current, undefined, authUserIsAdminRef.current);
               }}
             />
           </div>

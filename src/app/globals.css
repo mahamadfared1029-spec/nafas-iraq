@@ -94,11 +94,48 @@ body {
 }
 
 /* Print Styles for Official Certificates */
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
 @media print {
+  html,
   body {
     background: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    overflow: hidden !important;
   }
-  header, footer, nav, button {
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .nafas-print-certificate-sheet,
+  .nafas-print-certificate-sheet * {
+    visibility: visible !important;
+  }
+
+  .nafas-print-certificate-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    max-height: 210mm !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    page-break-after: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
     display: none !important;
   }
 }

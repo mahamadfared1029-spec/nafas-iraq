@@ -387,6 +387,11 @@ export default function HomePage() {
                     initialLayer={currentView === 'map-3d' ? '3d' : undefined}
                     onSelectReport={(report) => setSelectedReport(report)}
                     onNavigateToCampaigns={() => navigateTo('campaigns')}
+                    onRequireAuth={(notice) => {
+                      setAuthModalMode('register');
+                      setAuthNotice(notice || 'يرجى تسجيل الدخول أو إنشاء حساب للمتابعة.');
+                      setAuthModalOpen(true);
+                    }}
                     onOpenReportModalWithCoords={(lat, lng, gov) => {
                       handleRequireAuth(
                         () => handleOpenReportWithCoords(lat, lng, gov),

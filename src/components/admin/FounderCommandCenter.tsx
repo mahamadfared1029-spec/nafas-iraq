@@ -26,10 +26,13 @@ import {
   KeyRound,
   Loader2,
   AlertCircle,
-  GraduationCap
+  GraduationCap,
+  Trees
 } from 'lucide-react';
+import { useNafas } from '@/lib/store';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasReports } from '@/lib/reports/reportService';
+import { communityTreesService, CommunityTree, COMMUNITY_TREE_TYPES } from '@/lib/communityTreesService';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { WorkshopsAdminTab } from './WorkshopsAdminTab';
 import { 
@@ -48,11 +51,15 @@ interface FounderCommandCenterProps {
 }
 
 export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterProps) {
-  const [activeTab, setActiveTab] = useState<'reports' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
+  const { refreshLiveData } = useNafas();
+  const [activeTab, setActiveTab] = useState<'reports' | 'forest' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   
   // Data states
   const [reports, setReports] = useState<EnvironmentalReport[]>([]);
+  const [communityTrees, setCommunityTrees] = useState<CommunityTree[]>([]);
+  const [deletingTreeId, setDeletingTreeId] = useState<string | null>(null);
+  const [forestFeedback, setForestFeedback] = useState<string | null>(null);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [outbox, setOutbox] = useState<NotificationOutboxItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
@@ -61,6 +68,7 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [govFilter, setGovFilter] = useState<string>('all');
   const [selectedReport, setSelectedReport] = useState<EnvironmentalReport | null>(null);
+  const [signedEvidenceUrl, setSignedEvidenceUrl] = useState<string>('');
 
   // Moderation form
   const [modStatus, setModStatus] = useState<ReportStatus>('verified');
@@ -100,6 +108,11 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
         setOutbox(out);
       } catch (_) {}
 
+      try {
+        const trees = await communityTreesService.listTrees();
+        setCommunityTrees(trees);
+      } catch (_) {}
+
       if (user.role === 'super_admin' || user.role === 'admin') {
         nafasAuth.listUsers().then(setUsers).catch(() => {});
       }
@@ -114,6 +127,22 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
       loadData();
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    let active = true;
+    setSignedEvidenceUrl('');
+    if (selectedReport && !selectedReport.imageBeforeUrl && selectedReport.imageBeforeStoragePath) {
+      nafasReports
+        .getEvidenceSignedUrl(selectedReport.imageBeforeStoragePath)
+        .then((url) => {
+          if (active && url) setSignedEvidenceUrl(url);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [selectedReport?.id, selectedReport?.imageBeforeUrl, selectedReport?.imageBeforeStoragePath]);
 
   const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,13 +205,22 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
     return { total, submitted, underReview, verified, resolved, rejected, hazardous };
   }, [reports]);
 
-  // Filtered reports
+  // Filtered reports (pending submitted / under_review sorted to the top by default)
   const filteredReports = useMemo(() => {
-    return reports.filter(r => {
-      const matchStatus = statusFilter === 'all' || r.status === statusFilter;
-      const matchGov = govFilter === 'all' || r.governorateId === govFilter;
-      return matchStatus && matchGov;
-    });
+    const priority = (status: ReportStatus) =>
+      status === 'submitted' ? 0 : status === 'under_review' ? 1 : 2;
+    return reports
+      .filter(r => {
+        const matchStatus = statusFilter === 'all' || r.status === statusFilter;
+        const matchGov = govFilter === 'all' || r.governorateId === govFilter;
+        return matchStatus && matchGov;
+      })
+      .sort((a, b) => {
+        const pa = priority(a.status);
+        const pb = priority(b.status);
+        if (pa !== pb) return pa - pb;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
   }, [reports, statusFilter, govFilter]);
 
   if (!isOpen) return null;
@@ -229,11 +267,54 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
       );
       setFeedbackMessage(res.messageAr);
       setSelectedReport(res.report);
-      loadData();
+      await loadData();
+      await refreshLiveData();
     } catch (err: any) {
       setFeedbackMessage(err?.message || 'فشل التحديث');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  // Handle 1-click Approve / Reject
+  const handleQuickModerate = async (targetStatus: 'verified' | 'rejected') => {
+    if (!selectedReport) return;
+    setActionLoading(true);
+    setFeedbackMessage(null);
+    const defaultNote =
+      targetStatus === 'verified'
+        ? 'تم التحقق واعتماد النشر على الخريطة'
+        : 'تم رفض البلاغ بعد المراجعة';
+    try {
+      const res = await nafasReports.updateReportStatus(
+        selectedReport.id,
+        targetStatus,
+        modNotes.trim() || defaultNote
+      );
+      setModStatus(targetStatus);
+      setFeedbackMessage(res.messageAr);
+      setSelectedReport(res.report);
+      await loadData();
+      await refreshLiveData();
+    } catch (err: any) {
+      setFeedbackMessage(err?.message || 'فشل تنفيذ القرار الإشرافي');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteTree = async (treeId: string) => {
+    if (!window.confirm('هل أنت متأكد من إزالة هذه الشجرة من غابة نَفَس؟')) return;
+    setDeletingTreeId(treeId);
+    setForestFeedback(null);
+    try {
+      await communityTreesService.deleteTreeAsAdmin(treeId);
+      setCommunityTrees((prev) => prev.filter((t) => t.id !== treeId));
+      setForestFeedback('تمت إزالة الشجرة من غابة نَفَس وتوثيق الإجراء في سجل الرقابة.');
+    } catch (err: any) {
+      setForestFeedback(err?.message || 'تعذر حذف الشجرة. تأكد من تفعيل التحقق الثنائي (AAL2).');
+    } finally {
+      setDeletingTreeId(null);
     }
   };
 
@@ -349,6 +430,18 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
           >
             <GraduationCap className="w-3.5 h-3.5" />
             <span>الورشات والشهادات</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('forest')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'forest'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-emerald-800 hover:bg-white/60'
+            }`}
+          >
+            <Trees className="w-3.5 h-3.5" />
+            <span>غابة نَفَس ({communityTrees.length})</span>
           </button>
 
           {currentUser?.role === 'super_admin' && (
@@ -541,12 +634,16 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                       <label className="block text-xs font-bold text-[#6B463B] mb-1.5">
                         صورة التوثيق الميداني
                       </label>
-                      <div className="aspect-video bg-gray-100 rounded-2xl overflow-hidden border border-[#E5DCCD]">
-                        <img
-                          src={selectedReport.imageBeforeUrl}
-                          alt="توثيق البلاغ"
-                          className="w-full h-full object-cover"
-                        />
+                      <div className="aspect-video bg-gray-100 rounded-2xl overflow-hidden border border-[#E5DCCD] flex items-center justify-center">
+                        {selectedReport.imageBeforeUrl || signedEvidenceUrl ? (
+                          <img
+                            src={selectedReport.imageBeforeUrl || signedEvidenceUrl}
+                            alt="توثيق البلاغ"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[11px] text-gray-500">لا توجد صورة مرفقة أو جارٍ التحميل...</span>
+                        )}
                       </div>
                     </div>
 
@@ -600,6 +697,29 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                         {feedbackMessage}
                       </div>
                     )}
+
+                    {/* 1-Click Approve / Reject Gate */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickModerate('verified')}
+                        disabled={actionLoading}
+                        className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>اعتماد ونشر على الخريطة (Approve)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickModerate('rejected')}
+                        disabled={actionLoading}
+                        className="py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        <span>رفض البلاغ (Reject)</span>
+                      </button>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -1024,6 +1144,89 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
         )}
 
         {activeTab === 'workshops' && <WorkshopsAdminTab />}
+
+        {activeTab === 'forest' && (
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-[#222238] flex items-center gap-2">
+                  <Trees className="w-5 h-5 text-emerald-700" />
+                  <span>إدارة غابة نَفَس ({communityTrees.length} شجرة)</span>
+                </h3>
+                <p className="text-xs text-[#6B463B] mt-0.5">
+                  مراجعة الأشجار المغروسة في المحافظات وإزالة أي محتوى مخالف (يتطلب التحقق الثنائي AAL2).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadData}
+                className="px-3 py-1.5 rounded-xl bg-[#F7F1E7] hover:bg-[#EDE4D3] text-[#6B463B] text-xs font-bold flex items-center gap-1.5 border border-[#E5DCCD]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>تحديث</span>
+              </button>
+            </div>
+
+            {forestFeedback && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                {forestFeedback}
+              </div>
+            )}
+
+            {communityTrees.length === 0 ? (
+              <div className="p-10 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-gray-200">
+                لا توجد أشجار مغروسة حالياً.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {communityTrees.map((tree) => {
+                  const gov = IRAQ_GOVERNORATES.find((g) => g.id === tree.governorateId);
+                  const treeMeta = COMMUNITY_TREE_TYPES.find((t) => t.id === tree.treeType);
+                  return (
+                    <div
+                      key={tree.id}
+                      className="p-4 rounded-2xl bg-white border border-[#E5DCCD] shadow-sm flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-[#222238]">
+                            {treeMeta?.emoji || '🌳'} {tree.authorName}
+                            {tree.isAdmin && (
+                              <span className="mr-2 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px]">
+                                👑 شجرة المشرف
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#62467D] bg-[#F7F1E7] px-2 py-0.5 rounded-lg">
+                            {gov?.nameAr || tree.governorateId}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#222238]/85 bg-emerald-50/60 border-r-2 border-emerald-500 p-2 rounded-lg leading-relaxed">
+                          {tree.message}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                        <span className="text-[10px] text-gray-400">
+                          {new Date(tree.createdAt).toLocaleDateString('ar-IQ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTree(tree.id)}
+                          disabled={deletingTreeId === tree.id}
+                          className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{deletingTreeId === tree.id ? 'جاري الحذف...' : 'حذف الشجرة'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
       </div>
     </div>
