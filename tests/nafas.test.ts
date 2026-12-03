@@ -16,14 +16,14 @@ describe('NAFAS — The Breath of Mesopotamia: Master Test Suite', () => {
 
   // Test Suite 1: Brand, Intro & Mesopotamian Color Palette
   describe('1. Brand & Mesopotamian Nature Color Palette', () => {
-    it('should contain all 18 official Iraqi governorates with valid coordinates and trilingual names', () => {
-      expect(IRAQ_GOVERNORATES).toHaveLength(18);
+    it('should contain all 19 official Iraqi governorates with valid coordinates and trilingual names', () => {
+      expect(IRAQ_GOVERNORATES).toHaveLength(19);
       
       const expectedGovIds = [
         'baghdad', 'basra', 'nineveh', 'erbil', 'sulaymaniyah', 
         'duhok', 'kirkuk', 'anbar', 'babil', 'karbala', 
         'najaf', 'wasit', 'maysan', 'dhi_qar', 'muthanna', 
-        'qadisiyyah', 'diyala', 'saladin'
+        'qadisiyyah', 'diyala', 'saladin', 'halabja'
       ];
 
       expectedGovIds.forEach(id => {

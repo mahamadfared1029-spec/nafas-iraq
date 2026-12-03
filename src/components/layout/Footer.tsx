@@ -1,12 +1,42 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { NafasLogo } from '@/components/brand/NafasLogo';
 import { useNafas } from '@/lib/store';
-import { ShieldCheck, Heart, Droplets, PhoneCall, Sparkles, PlayCircle } from 'lucide-react';
+import { ShieldCheck, Heart, Droplets, PhoneCall, Sparkles, PlayCircle, X } from 'lucide-react';
+
+type PolicyDocKey = 'impact' | 'privacy' | 'volunteer';
+
+const POLICY_DOCS: Record<PolicyDocKey, { title: string; points: string[] }> = {
+  impact: {
+    title: 'ميثاق الأثر والشفافية',
+    points: [
+      'جميع أرقام البلاغات والشتلات وساعات التطوع تُستخرج من السجل الموثّق فقط دون أرقام مفبركة.',
+      'لا يُغلق أي بلاغ إلا بعد المراجعة الإشرافية والتحقق من معالجة الضرر.',
+      'تخضع الإحصائيات العامة للتحقق الدوري عبر مركز قيادة المشرف العام.'
+    ]
+  },
+  privacy: {
+    title: 'سياسة الخصوصية وحماية البيانات',
+    points: [
+      'تُجرَّد الصور المرفوعة تلقائياً من بيانات الموقع الدقيق (EXIF/GPS) وبيانات الجهاز قبل الرفع.',
+      'أرقام الهواتف والبريد الإلكتروني مشفرة ومحجوبة عن العرض العام، ويُقصر عرض الإحداثيات العامة على نطاق تقريبي لحماية المبلّغين.',
+      'يمكنك حذف حسابك وبياناتك الشخصية في أي وقت من إعدادات الملف الشخصي أو عبر قنوات الدعم الرسمية.'
+    ]
+  },
+  volunteer: {
+    title: 'دليل المتطوع والمنسق والسلامة الميدانية',
+    points: [
+      'يُمنع اقتراب المتطوعين أو ملامسة المخلفات الكيميائية أو الطبية الحادة أو الأسلاك الكهربائية المكشوفة؛ يُبلَّغ الدفاع المدني فوراً على الرقم 115.',
+      'تُعتمد ساعات التطوع والشهادات الرقمية فقط بعد تسجيل الحضور الميداني الفعلي لدى منسق الحملة.',
+      'يلتزم المنسقون والمتطوعون باحترام الخصوصية وعدم نشر صور شخصية للمشاركين دون موافقة.'
+    ]
+  }
+};
 
 export const Footer: React.FC = () => {
   const { t } = useNafas();
+  const [activePolicy, setActivePolicy] = useState<PolicyDocKey | null>(null);
 
   return (
     <footer className="bg-nafas-silt text-nafas-sand border-t-4 border-nafas-blue pt-16 pb-12 relative overflow-hidden">
@@ -105,13 +135,68 @@ export const Footer: React.FC = () => {
             <span>— نَفَس © 2026</span>
           </div>
 
-          <div className="flex items-center gap-6 text-xs">
-            <span className="hover:text-nafas-sand cursor-pointer transition-colors">ميثاق الأثر والشفافية</span>
-            <span className="hover:text-nafas-sand cursor-pointer transition-colors">سياسة الخصوصية وحماية البيانات</span>
-            <span className="hover:text-nafas-sand cursor-pointer transition-colors">دليل المتطوع والمنسق</span>
+          <div className="flex flex-wrap items-center gap-6 text-xs">
+            <button
+              type="button"
+              onClick={() => setActivePolicy('impact')}
+              className="hover:text-nafas-sand transition-colors focus:outline-none focus:underline"
+            >
+              ميثاق الأثر والشفافية
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePolicy('privacy')}
+              className="hover:text-nafas-sand transition-colors focus:outline-none focus:underline"
+            >
+              سياسة الخصوصية وحماية البيانات
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePolicy('volunteer')}
+              className="hover:text-nafas-sand transition-colors focus:outline-none focus:underline"
+            >
+              دليل المتطوع والمنسق
+            </button>
           </div>
         </div>
       </div>
+
+      {activePolicy && (
+        <div
+          className="fixed inset-0 z-50 bg-nafas-silt/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="footer-policy-title"
+        >
+          <div className="bg-nafas-ivory text-nafas-silt w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-nafas-reed/20 space-y-4 text-right font-arabic">
+            <div className="flex items-center justify-between border-b border-nafas-reed/15 pb-3">
+              <button
+                type="button"
+                onClick={() => setActivePolicy(null)}
+                className="p-1.5 rounded-full hover:bg-nafas-sand text-nafas-silt transition-colors"
+                aria-label="إغلاق"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <h3 id="footer-policy-title" className="text-base font-black text-nafas-silt">
+                {POLICY_DOCS[activePolicy].title}
+              </h3>
+            </div>
+            <ul className="space-y-2.5 text-xs text-nafas-neutral-slate leading-relaxed list-disc list-inside">
+              {POLICY_DOCS[activePolicy].points.map((point, idx) => (
+                <li key={idx}>{point}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setActivePolicy(null)}
+              className="w-full py-2.5 rounded-xl bg-nafas-blue text-nafas-ivory text-xs font-bold hover:bg-nafas-blue/90 transition-colors"
+            >
+              إغلاق
+            </button>
+          </div>
+        </div>
+      )}
     </footer>
   );
 };

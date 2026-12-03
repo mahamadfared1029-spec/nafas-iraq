@@ -43,7 +43,11 @@ export const PublicImpactDashboard: React.FC = () => {
   // Real aggregate numbers
   const displayTrees = liveImpact ? liveImpact.treesPlanted : impactMetrics.totalTreesPlanted;
   const displayHours = liveImpact ? liveImpact.verifiedVolunteerHours : impactMetrics.totalVolunteerHours;
-  const displayWasteKg = liveImpact ? liveImpact.wasteCollectedKg : 1450;
+  const displayWasteKg = liveImpact
+    ? liveImpact.wasteCollectedKg
+    : campaigns
+        .filter(c => c.status === 'completed')
+        .reduce((acc, c) => acc + (c.wasteCollectedKg || 0), 0);
   const displayCompletedCampaigns = liveImpact ? liveImpact.completedCampaigns : campaigns.filter(c => c.status === 'completed').length;
   const displayVolunteers = liveImpact ? liveImpact.verifiedVolunteers : impactMetrics.totalActiveVolunteers;
 

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useNafas } from '@/lib/store';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { VolunteerCampaign, IssuedCertificate, CampaignType } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
@@ -48,6 +49,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
     cancelCampaignRegistration, 
     verifyAttendance,
     userRegisteredCampaignIds,
+    refreshLiveData,
     passport 
   } = useNafas();
 
@@ -60,6 +62,8 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
   const [registerModalCampaign, setRegisterModalCampaign] = useState<VolunteerCampaign | null>(null);
   const [volunteerName, setVolunteerName] = useState(passport.userName || 'مواطن نَفَس');
   const [regSuccessMessage, setRegSuccessMessage] = useState(false);
+  const [regError, setRegError] = useState<string | null>(null);
+  const [regLoading, setRegLoading] = useState(false);
 
   // Field Attendance Check-In (Volunteer)
   const [checkInModalCampaign, setCheckInModalCampaign] = useState<VolunteerCampaign | null>(null);
@@ -133,9 +137,28 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
   };
 
   // Handle Registration Submit
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!registerModalCampaign) return;
+    setRegError(null);
+
+    if (isSupabaseConfigured()) {
+      setRegLoading(true);
+      try {
+        await nafasCampaigns.registerForCampaign(registerModalCampaign.id);
+        await refreshLiveData();
+        setRegSuccessMessage(true);
+        setTimeout(() => {
+          setRegSuccessMessage(false);
+          setRegisterModalCampaign(null);
+        }, 1800);
+      } catch (err: any) {
+        setRegError(err?.message || 'تعذر إتمام التسجيل في الحملة حالياً.');
+      } finally {
+        setRegLoading(false);
+      }
+      return;
+    }
 
     const ok = registerForCampaign(registerModalCampaign.id, volunteerName);
     if (ok) {
@@ -144,7 +167,23 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
         setRegSuccessMessage(false);
         setRegisterModalCampaign(null);
       }, 1800);
+    } else {
+      setRegError('أنت مسجل مسبقاً أو اكتمل العدد في هذه الحملة.');
     }
+  };
+
+  // Handle Registration Cancellation
+  const handleCancelRegistration = async (campaignId: string) => {
+    if (isSupabaseConfigured()) {
+      try {
+        await nafasCampaigns.cancelRegistration(campaignId);
+        await refreshLiveData();
+      } catch (err: any) {
+        alert(err?.message || 'تعذر إلغاء التسجيل حالياً.');
+      }
+      return;
+    }
+    cancelCampaignRegistration(campaignId);
   };
 
   // Handle Volunteer Field Check-In
@@ -193,10 +232,11 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
   };
 
   // Create Campaign Submit
-  const handleCreateCampaignSubmit = async (e: React.FormEvent) => {
+  const handleCreateCampaignSubmit = async (e: React.FormEvent, isDraftOverride?: boolean) => {
     e.preventDefault();
     setCreateLoading(true);
     setCreateStatusMsg(null);
+    const effectiveIsDraft = typeof isDraftOverride === 'boolean' ? isDraftOverride : createForm.isDraft;
     try {
       const res = await nafasCampaigns.createCampaign({
         titleAr: sanitizeAndTrim(createForm.titleAr, 140),
@@ -214,9 +254,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
         volunteerCapacity: createForm.volunteerCapacity,
         targetTrees: createForm.targetTrees,
         wasteCollectedKg: createForm.wasteCollectedKg,
-        isDraft: createForm.isDraft
+        isDraft: effectiveIsDraft
       });
 
+      await refreshLiveData();
       setCreateStatusMsg(res.message);
       setTimeout(() => {
         setShowCreateModal(false);
@@ -418,7 +459,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                             <span>أنت مسجل في هذه الحملة</span>
                           </span>
                           <button
-                            onClick={() => cancelCampaignRegistration(campaign.id)}
+                            onClick={() => handleCancelRegistration(campaign.id)}
                             className="text-[11px] text-red-600 hover:underline font-bold"
                           >
                             إلغاء الحجز
@@ -599,7 +640,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                 {userRegisteredCampaignIds.includes(detailModalCampaign.id) ? (
                   <button
                     onClick={() => {
-                      cancelCampaignRegistration(detailModalCampaign.id);
+                      void handleCancelRegistration(detailModalCampaign.id);
                       setDetailModalCampaign(null);
                     }}
                     className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow transition-all"
@@ -674,9 +715,16 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   🛡️ <strong>حماية الخصوصية:</strong> رقم هاتفك وبياناتك الشخصية مشفرة ولا تظهر للعامة. يتم تزويد منسق الحملة فقط بقائمة الأسماء للتحقق عند نقطة التجمع.
                 </div>
 
+                {regError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+                    {regError}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-nafas-blue hover:bg-nafas-blue text-nafas-ivory font-bold text-sm shadow transition-all active:scale-95"
+                  disabled={regLoading}
+                  className="w-full py-3 rounded-xl bg-nafas-blue hover:bg-nafas-blue text-nafas-ivory font-bold text-sm shadow transition-all active:scale-95 disabled:opacity-60"
                 >
                   تأكيد المشاركة والانضمام للحملة
                 </button>
@@ -1079,9 +1127,12 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
 
               <div className="pt-2 flex items-center gap-3">
                 <button
-                  type="submit"
+                  type="button"
                   disabled={createLoading}
-                  onClick={() => setCreateForm(prev => ({ ...prev, isDraft: false }))}
+                  onClick={(e) => {
+                    setCreateForm(prev => ({ ...prev, isDraft: false }));
+                    void handleCreateCampaignSubmit(e, false);
+                  }}
                   className="flex-1 py-3 rounded-xl bg-nafas-blue hover:bg-nafas-blue/90 text-white font-bold text-xs shadow transition-all active:scale-95 disabled:bg-gray-300"
                 >
                   {createLoading ? 'جاري الحفظ...' : 'نشر الحملة وإتاحتها للتسجيل'}
@@ -1092,7 +1143,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   disabled={createLoading}
                   onClick={(e) => {
                     setCreateForm(prev => ({ ...prev, isDraft: true }));
-                    handleCreateCampaignSubmit(e);
+                    void handleCreateCampaignSubmit(e, true);
                   }}
                   className="px-4 py-3 rounded-xl border border-nafas-reed/20 bg-nafas-sand hover:bg-nafas-ivory text-nafas-silt font-bold text-xs transition-colors"
                 >

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Role, 
   Language, 
@@ -19,6 +19,10 @@ import {
 import { TRANSLATIONS, TranslationDictionary } from './i18n';
 import { NafasApiClient } from './server/apiClient';
 import { sanitizeAndTrim } from './security/inputSanitizer';
+import { isSupabaseConfigured } from './supabase/client';
+import { nafasReports } from './reports/reportService';
+import { nafasCampaigns } from './campaigns/campaignService';
+import { nafasAuth } from './auth/authService';
 
 export interface UserPassport {
   userName: string;
@@ -54,6 +58,7 @@ export interface NafasContextType {
   userRegisteredCampaignIds: string[];
   
   // Actions
+  refreshLiveData: () => Promise<void>;
   addReport: (newReport: Omit<EnvironmentalReport, 'id' | 'trackingNumber' | 'createdAt' | 'updatedAt' | 'auditLogs' | 'status'>) => EnvironmentalReport;
   updateReportStatus: (reportId: string, newStatus: ReportStatus, notes: string) => void;
   registerForCampaign: (campaignId: string, volunteerName: string) => boolean;
@@ -159,6 +164,97 @@ export function NafasProvider({ children }: { children: React.ReactNode }) {
   const [campaigns, setCampaigns] = useState<VolunteerCampaign[]>([]);
   const [userRegisteredCampaignIds, setUserRegisteredCampaignIds] = useState<string[]>([]);
   const [passport, setPassport] = useState<UserPassport>(CLEAN_ZERO_PASSPORT);
+
+  const syncUserSupabaseState = useCallback(async (userOverride?: ReturnType<typeof nafasAuth.getCurrentUser>) => {
+    if (!isSupabaseConfigured() || isDemoMode) return;
+    const activeUser = userOverride ?? nafasAuth.getCurrentUser();
+    if (!activeUser) {
+      setRole('citizen');
+      setUserRegisteredCampaignIds([]);
+      setPassport(CLEAN_ZERO_PASSPORT);
+      return;
+    }
+
+    setRole(activeUser.role);
+    try {
+      const [regs, certs] = await Promise.all([
+        nafasCampaigns.getUserRegistrations().catch(() => []),
+        nafasCampaigns.getUserCertificates().catch(() => []),
+      ]);
+
+      const activeRegIds = regs
+        .filter((r) => r.status === 'registered' || r.status === 'checked_in')
+        .map((r) => r.campaignId);
+      setUserRegisteredCampaignIds(activeRegIds);
+
+      const totalHours = certs
+        .filter((c) => !c.revoked)
+        .reduce((acc, c) => acc + (c.hoursAwarded || 0), 0);
+      const attendedCount = regs.filter((r) => r.attended).length;
+
+      setPassport((prev) => ({
+        ...prev,
+        userName: activeUser.fullName || prev.userName,
+        governorateId: activeUser.governorateId || prev.governorateId,
+        points: typeof activeUser.points === 'number' ? activeUser.points : prev.points,
+        certificates: certs,
+        verifiedHours: Number(totalHours.toFixed(1)),
+        completedCampaignsCount: Math.max(attendedCount, certs.filter((c) => !c.revoked).length),
+      }));
+    } catch {
+      // Non-blocking sync
+    }
+  }, [isDemoMode]);
+
+  const refreshLiveData = useCallback(async () => {
+    if (!isSupabaseConfigured() || isDemoMode) return;
+    try {
+      const [remoteReports, remoteCampaigns] = await Promise.all([
+        nafasReports.getPublicReports().catch(() => []),
+        nafasCampaigns.getCampaigns().catch(() => []),
+      ]);
+
+      if (remoteReports.length > 0) {
+        setReports((prev) => {
+          const remoteIds = new Set(remoteReports.map((r) => r.id));
+          const localOnly = prev.filter((r) => !remoteIds.has(r.id));
+          return [...remoteReports, ...localOnly];
+        });
+      }
+
+      if (remoteCampaigns.length > 0) {
+        setCampaigns((prev) => {
+          const remoteIds = new Set(remoteCampaigns.map((c) => c.id));
+          const localOnly = prev.filter((c) => !remoteIds.has(c.id));
+          return [...remoteCampaigns, ...localOnly];
+        });
+      }
+
+      await syncUserSupabaseState();
+    } catch {
+      // Preserve existing state on transient network failure
+    }
+  }, [isDemoMode, syncUserSupabaseState]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured() || isDemoMode) return;
+    void refreshLiveData();
+  }, [isDemoMode, refreshLiveData]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const unsubscribe = nafasAuth.onAuthStateChange((session) => {
+      if (isDemoMode) return;
+      if (session?.user) {
+        void syncUserSupabaseState(session.user);
+      } else {
+        setRole('citizen');
+        setUserRegisteredCampaignIds([]);
+        setPassport(CLEAN_ZERO_PASSPORT);
+      }
+    });
+    return unsubscribe;
+  }, [isDemoMode, syncUserSupabaseState]);
 
   // Synchronize reports to local storage for persistence across reloads
   useEffect(() => {
@@ -478,6 +574,7 @@ export function NafasProvider({ children }: { children: React.ReactNode }) {
         loadDemoFixtures,
         resetToCleanProduction,
         userRegisteredCampaignIds,
+        refreshLiveData,
         addReport,
         updateReportStatus,
         registerForCampaign,

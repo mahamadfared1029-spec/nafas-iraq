@@ -4,9 +4,24 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { corsHeaders } from '../_shared/cors.ts';
+import { getCorsHeaders } from '../_shared/cors.ts';
+import { decodeJwtPayload } from '../_shared/jwt.ts';
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderNewlines(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -42,12 +57,11 @@ serve(async (req) => {
         });
         const { data: { user } } = await userClient.auth.getUser();
         if (user) {
-          let aal = 'aal1';
-          const jwtParts = token.split('.');
-          if (jwtParts.length >= 2) {
-            const payload = JSON.parse(atob(jwtParts[1]));
-            aal = payload.aal || user.app_metadata?.aal || 'aal1';
-          }
+          const jwtPayload = decodeJwtPayload(token);
+          const aal =
+            (typeof jwtPayload?.aal === 'string' ? jwtPayload.aal : null) ||
+            user.app_metadata?.aal ||
+            'aal1';
           const { data: profile } = await userClient.from('profiles').select('role').eq('id', user.id).single();
           if (profile?.role === 'super_admin' && aal === 'aal2') {
             isSuperAdminAal2 = true;
@@ -117,16 +131,25 @@ serve(async (req) => {
     const results = [];
     for (const item of pendingItems) {
       const payload = item.payload || {};
-      const trackingNumber = payload.trackingNumber || 'NFS-UNKNOWN';
-      const category = payload.category || 'مخالفة بيئية';
-      const governorate = payload.governorateId || 'العراق';
-      const neighborhood = payload.neighborhood || 'ميداني';
+      const trackingNumber = String(payload.trackingNumber || 'NFS-UNKNOWN');
+      const category = String(payload.category || 'مخالفة بيئية');
+      const governorate = String(payload.governorateId || 'العراق');
+      const neighborhood = String(payload.neighborhood || 'ميداني');
+      const severity = String(payload.severity || 'متوسط');
       const isHazardous = Boolean(payload.isHazardous);
       const isUrgent = isHazardous || payload.severity === 'critical';
 
-      const subject = isUrgent
-        ? `🚨 [NAFAS ALERT] إنذار بيئي عاجل — بلاغ رقم ${trackingNumber} (${governorate})`
-        : `[NAFAS] إشعار استلام بلاغ بيئي جديد — رقم ${trackingNumber}`;
+      const subject = stripHeaderNewlines(
+        isUrgent
+          ? `🚨 [NAFAS ALERT] إنذار بيئي عاجل — بلاغ رقم ${trackingNumber} (${governorate})`
+          : `[NAFAS] إشعار استلام بلاغ بيئي جديد — رقم ${trackingNumber}`
+      );
+
+      const safeTrackingNumber = escapeHtml(trackingNumber);
+      const safeCategory = escapeHtml(category);
+      const safeGovernorate = escapeHtml(governorate);
+      const safeNeighborhood = escapeHtml(neighborhood);
+      const safeSeverity = escapeHtml(severity);
 
       const emailHtml = `
 <!DOCTYPE html>
@@ -140,10 +163,10 @@ serve(async (req) => {
     </div>
     <div style="background: ${isUrgent ? '#FEE2E2' : '#F3F4F6'}; border: 1px solid ${isUrgent ? '#FCA5A5' : '#E5E7EB'}; padding: 16px; border-radius: 12px; margin-bottom: 20px;">
       <h3 style="color: ${isUrgent ? '#991B1B' : '#1F2937'}; margin-top: 0;">تفاصيل الإشعار الرسمي</h3>
-      <p><strong>رقم التتبع الميداني:</strong> <span style="font-family: monospace; font-size: 16px; color: #62467D;">${trackingNumber}</span></p>
-      <p><strong>نوع المخالفة:</strong> ${category}</p>
-      <p><strong>المحافظة / الحي:</strong> ${governorate} — ${neighborhood}</p>
-      <p><strong>مستوى الخطورة:</strong> ${payload.severity || 'متوسط'}</p>
+      <p><strong>رقم التتبع الميداني:</strong> <span style="font-family: monospace; font-size: 16px; color: #62467D;">${safeTrackingNumber}</span></p>
+      <p><strong>نوع المخالفة:</strong> ${safeCategory}</p>
+      <p><strong>المحافظة / الحي:</strong> ${safeGovernorate} — ${safeNeighborhood}</p>
+      <p><strong>مستوى الخطورة:</strong> ${safeSeverity}</p>
       <p><strong>المصدر:</strong> نظام البلاغات المركزي (PostgreSQL / Supabase)</p>
     </div>
     <div style="text-align: center; margin-top: 24px;">

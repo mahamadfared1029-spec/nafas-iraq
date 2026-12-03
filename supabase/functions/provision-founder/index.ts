@@ -4,9 +4,11 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { corsHeaders } from '../_shared/cors.ts';
+import { getCorsHeaders } from '../_shared/cors.ts';
+import { decodeJwtPayload } from '../_shared/jwt.ts';
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -99,16 +101,11 @@ serve(async (req) => {
     }
 
     // Unconditionally require Authenticator Assurance Level (AAL2) in current session
-    let aal = 'aal1';
-    try {
-      const jwtParts = token.split('.');
-      if (jwtParts.length >= 2) {
-        const payload = JSON.parse(atob(jwtParts[1]));
-        aal = payload.aal || user.app_metadata?.aal || 'aal1';
-      }
-    } catch (_) {
-      aal = user.app_metadata?.aal || 'aal1';
-    }
+    const jwtPayload = decodeJwtPayload(token);
+    const aal =
+      (typeof jwtPayload?.aal === 'string' ? jwtPayload.aal : null) ||
+      user.app_metadata?.aal ||
+      'aal1';
 
     if (aal !== 'aal2') {
       return new Response(

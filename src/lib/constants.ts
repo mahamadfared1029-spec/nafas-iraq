@@ -240,6 +240,19 @@ export const IRAQ_GOVERNORATES: Governorate[] = [
     activeReportsCount: 1,
     resolvedReportsCount: 3,
     descriptionAr: 'مجرى دجلة وسامراء، حملات لتنظيف ضفاف النهر وزراعة مصدات الأتربة على الطرق الخارجية.'
+  },
+  {
+    id: 'halabja',
+    nameAr: 'حلبجة',
+    nameKu: 'ھەڵەبجە',
+    nameEn: 'Halabja',
+    lat: 35.1778,
+    lng: 45.9861,
+    zoom: 11,
+    climateZone: 'جبلي معتدل رطب',
+    activeReportsCount: 0,
+    resolvedReportsCount: 2,
+    descriptionAr: 'محافظة حلبجة الخضراء، مبادرات لحماية البساتين الجبلية والموارد المائية والتشجير المجتمعي.'
   }
 ];
 
@@ -599,7 +612,7 @@ export const INITIAL_CAMPAIGNS: VolunteerCampaign[] = [
     descriptionKu: 'کەمپینێکی بەرفراوان بۆ پاککردنەوەی دارستانی موسڵ لە پاشماوە ڕەقەکان.',
     descriptionEn: 'Major civic initiative removing recreational plastic and solid debris from Mosul river forests to revive city green zones.',
     campaignType: 'cleanup',
-    governorateId: 'ninawa',
+    governorateId: 'nineveh',
     meetingArea: 'الموصل — مدخل غابات الموصل، قرب الجسر الثالث',
     meetingCoordinates: { lat: 36.3700, lng: 43.1400 },
     date: '2026-12-22',

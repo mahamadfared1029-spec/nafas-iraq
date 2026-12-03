@@ -41,6 +41,12 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
     return unsub;
   }, []);
 
+  useEffect(() => {
+    setSelectedNewStatus(report?.status || 'under_review');
+    setModeratorNotes('');
+    setStatusUpdatedFeedback(false);
+  }, [report?.id, report?.status]);
+
   if (!report) return null;
 
   const isModeratorOrAdmin =

@@ -340,6 +340,7 @@ export default function HomePage() {
                   <IraqEnvironmentalMap
                     initialLayer={currentView === 'map-3d' ? '3d' : undefined}
                     onSelectReport={(report) => setSelectedReport(report)}
+                    onNavigateToCampaigns={() => navigateTo('campaigns')}
                     onOpenReportModalWithCoords={(lat, lng, gov) => {
                       handleRequireAuth(
                         () => handleOpenReportWithCoords(lat, lng, gov),

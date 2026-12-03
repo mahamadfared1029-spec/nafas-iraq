@@ -75,13 +75,15 @@ interface MapProps {
   onSelectReport?: (report: EnvironmentalReport) => void;
   onOpenReportModalWithCoords?: (lat: number, lng: number, governorateId: string) => void;
   onSelectPinItem?: (item: MapPinItem) => void;
+  onNavigateToCampaigns?: () => void;
 }
 
 export const IraqEnvironmentalMap: React.FC<MapProps> = ({
   initialLayer,
   onSelectReport,
   onOpenReportModalWithCoords,
-  onSelectPinItem
+  onSelectPinItem,
+  onNavigateToCampaigns
 }) => {
   const { 
     reports, 
@@ -1801,7 +1803,12 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
               ) : (
                 <button
                   onClick={() => {
-                    alert(`شكراً لاهتمامك بالمشاركة في: ${selectedPin.title}! تم تسجيلك كمتطوع أولي.`);
+                    setBottomSheetOpen(false);
+                    if (onNavigateToCampaigns) {
+                      onNavigateToCampaigns();
+                    } else if (typeof window !== 'undefined') {
+                      window.location.hash = '#campaigns';
+                    }
                   }}
                   className="flex-1 py-2.5 px-4 rounded-xl bg-nafas-blue text-nafas-ivory text-xs font-bold hover:brightness-110 transition-all flex items-center justify-center gap-1.5 shadow-md"
                 >

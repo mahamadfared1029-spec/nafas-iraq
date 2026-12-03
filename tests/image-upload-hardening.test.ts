@@ -94,7 +94,8 @@ describe('Image Upload Hardening & AI API Security Verification', () => {
     expect(edgeSrc).toContain('https://generativelanguage.googleapis.com/v1beta/interactions');
     expect(edgeSrc).toContain('AbortSignal.timeout(15000)');
     expect(edgeSrc).toContain("['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.5-flash-lite']");
-    expect(edgeSrc).toContain('plant_ai_usage');
+    expect(edgeSrc).toContain('rpc_consume_plant_ai_quota');
+    expect(edgeSrc).toContain('rpc_refund_plant_ai_quota');
     expect(edgeSrc).toContain('INVALID_MIME_TYPE');
     expect(edgeSrc).toContain('checkSlidingWindowBurst');
     expect(edgeSrc).toContain('<user_observation>');

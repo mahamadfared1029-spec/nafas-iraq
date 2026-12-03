@@ -234,6 +234,24 @@ vi.mock('@supabase/supabase-js', () => {
         return builder;
       }),
       rpc: vi.fn(async (funcName, args) => {
+        if (funcName === 'rpc_moderate_report') {
+          const rep = mockDbReports.find(r => r.id === args?.p_report_id);
+          if (!rep) return { data: null, error: { message: 'Report not found' } };
+          const prevStatus = rep.status;
+          rep.status = args.p_new_status;
+          if (args.p_assigned_moderator_id) rep.assigned_moderator_id = args.p_assigned_moderator_id;
+          rep.updated_at = new Date().toISOString();
+          mockDbLogs.push({
+            id: `audit_${Date.now()}`,
+            report_id: rep.id,
+            actor_id: mockCurrentUserAuth?.id || 'mod',
+            previous_status: prevStatus,
+            new_status: args.p_new_status,
+            notes: args.p_notes,
+            created_at: new Date().toISOString()
+          });
+          return { data: { ...rep }, error: null };
+        }
         if (funcName === 'provision_founder_account') {
           const email = args?.p_expected_email || args?.p_founder_email;
           if (email !== (process.env.NAFAS_ALERT_EMAIL || 'founder_secure_test@nafas-iraq.org')) {

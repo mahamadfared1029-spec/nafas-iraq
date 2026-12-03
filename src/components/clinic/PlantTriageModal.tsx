@@ -42,12 +42,14 @@ interface PlantTriageModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialPlantId?: string;
+  onOpenHelpCenter?: () => void;
 }
 
 export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
   isOpen,
   onClose,
-  initialPlantId
+  initialPlantId,
+  onOpenHelpCenter
 }) => {
   // Navigation State
   const [pathway, setPathway] = useState<TriagePathway>(null);
@@ -83,11 +85,9 @@ export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
     safeRemediesSummary: string[];
   } | null>(null);
 
-  // Specialist Referral Form
-  const [referralSent, setReferralSent] = useState(false);
+  // Triage Summary Copy State
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [referralText, setReferralText] = useState('');
-  const [privacyAgreed, setPrivacyAgreed] = useState(false);
-  const [hasPhotoAttached, setHasPhotoAttached] = useState(false);
 
   if (!isOpen) return null;
 
@@ -95,10 +95,8 @@ export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
     setPathway(null);
     setCurrentStep(0);
     setMatchResults(null);
-    setReferralSent(false);
+    setCopiedSummary(false);
     setReferralText('');
-    setPrivacyAgreed(false);
-    setHasPhotoAttached(false);
   };
 
   const handleClose = () => {
@@ -988,102 +986,75 @@ export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
                 </ul>
               </div>
 
-              {/* OPTIONAL SPECIALIST REFERRAL & PRIVACY */}
+              {/* Truthful Triage Summary Export & Guidance */}
               <div className="p-5 rounded-3xl bg-stone-100 border border-stone-200 space-y-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
                     <HeartHandshake className="w-4 h-4 text-nafas-blue" />
-                    طلب استشارة متخصصة مع خبير زراعي (اختياري)
+                    مشاركة ملخص التشخيص للاستشارة المختصة
                   </span>
                   <span className="text-[10px] bg-stone-200 text-stone-700 px-2.5 py-0.5 rounded-full font-bold">
-                    بدون إنشاء حساب
+                    ملخص محلي آمن
                   </span>
                 </div>
 
-                {!referralSent ? (
-                  <div className="space-y-3">
-                    <p className="text-stone-600 leading-relaxed text-[11px]">
-                      إذا كنت بحاجة إلى رأي بشري من مهندسينا المتطوعين، يمكنك ترك وصف موجز. إرفاق الصور اختياري ويخضع لسياسة الخصوصية الصارمة.
-                    </p>
+                <p className="text-stone-600 leading-relaxed text-[11px]">
+                  يمكنك إضافة ملاحظاتك ونسخ ملخص التشخيص لإرساله عبر مركز المساعدة أو عرضه على مهندس زراعي معتمد. لا يتم رفع أي صور أو بيانات هنا تلقائياً.
+                </p>
 
-                    <textarea
-                      maxLength={500}
-                      value={referralText}
-                      onChange={(e) => setReferralText(sanitizeTextInput(e.target.value, 500, true))}
-                      placeholder="صف أي تفاصيل إضافية عن النبتة أو الأعراض..."
-                      rows={2}
-                      className="w-full p-3 rounded-xl border border-stone-300 bg-white text-stone-900 text-xs focus:ring-2 focus:ring-nafas-blue outline-none"
-                    />
+                <textarea
+                  maxLength={500}
+                  value={referralText}
+                  onChange={(e) => setReferralText(sanitizeTextInput(e.target.value, 500, true))}
+                  placeholder="أضف أي تفاصيل إضافية عن النبتة أو الأعراض لتضمينها في الملخص..."
+                  rows={2}
+                  className="w-full p-3 rounded-xl border border-stone-300 bg-white text-stone-900 text-xs focus:ring-2 focus:ring-nafas-blue outline-none"
+                />
 
-                    {/* Image Upload & Privacy terms */}
-                    <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="font-bold text-stone-900 flex items-center gap-1.5">
-                          <UploadCloud className="w-4 h-4 text-stone-600" />
-                          إرفاق صورة للاسترشاد (اختياري)
-                        </label>
-                        <input
-                          type="checkbox"
-                          id="attachPhoto"
-                          checked={hasPhotoAttached}
-                          onChange={(e) => setHasPhotoAttached(e.target.checked)}
-                          className="rounded text-nafas-blue"
-                        />
-                      </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const candidatesText =
+                        matchResults.candidates.length > 0
+                          ? matchResults.candidates
+                              .map((c, i) => `${i + 1}. ${c.problem.problem_ar} (${c.problem.category} - ${Math.round(c.confidenceScore * 100)}%)`)
+                              .join('\n')
+                          : 'لا توجد نتائج مطابقة مؤكدة.';
+                      const cleanNotes = referralText.trim();
+                      const summary = [
+                        'ملخص الفحص النباتي — منصة نَفَس',
+                        `الاحتمالات المطابقة:\n${candidatesText}`,
+                        cleanNotes ? `ملاحظات المستخدم: ${cleanNotes}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join('\n\n');
+                      try {
+                        await navigator.clipboard?.writeText(summary);
+                        setCopiedSummary(true);
+                        setTimeout(() => setCopiedSummary(false), 2500);
+                      } catch {
+                        // Clipboard API unavailable in restricted contexts
+                      }
+                    }}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-nafas-blue text-nafas-ivory font-bold text-xs hover:bg-nafas-blue/90 transition-colors shadow-sm"
+                  >
+                    {copiedSummary ? 'تم نسخ ملخص التشخيص ✓' : 'نسخ ملخص التشخيص'}
+                  </button>
 
-                      <div className="text-[10px] text-stone-500 space-y-1">
-                        <div className="flex items-center gap-1 text-emerald-800 font-bold">
-                          <Lock className="w-3 h-3 text-emerald-700" />
-                          <span>ضمانات خصوصية البيانات في نَفَس:</span>
-                        </div>
-                        <p>
-                          1. يتم تجريد بيانات الموقع الدقيق (EXIF GPS) ورقم الجهاز قبل الحفظ.
-                        </p>
-                        <p>
-                          2. تُحفظ الصورة لمدة أقصاها 30 يوماً للمراجعة الفنية ثم تُحذف نهائياً.
-                        </p>
-                        <p>
-                          3. لا تُستخدم الصور في تدريب نماذج الذكاء الاصطناعي أو الإعلانات التجارية.
-                        </p>
-                        <p className="text-amber-800 font-bold">
-                          4. الصور قرائن أولية فقط؛ لا يُعتمد عليها للجزم بصلاحية نبات مجهول للأكل.
-                        </p>
-                      </div>
-
-                      <div className="pt-1 flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          id="privacyAgreed"
-                          checked={privacyAgreed}
-                          onChange={(e) => setPrivacyAgreed(e.target.checked)}
-                          className="rounded text-nafas-blue"
-                        />
-                        <label htmlFor="privacyAgreed" className="text-[11px] text-stone-800 font-bold cursor-pointer">
-                          أوافق على معالجة الاستشارة وفق سياسة الخصوصية المذكورة.
-                        </label>
-                      </div>
-                    </div>
-
+                  {onOpenHelpCenter && (
                     <button
                       type="button"
-                      disabled={!privacyAgreed}
-                      onClick={() => setReferralSent(true)}
-                      className="w-full py-2.5 rounded-xl bg-nafas-blue text-nafas-ivory font-bold text-xs hover:bg-nafas-blue/90 disabled:opacity-50 disabled:pointer-events-none transition-colors shadow-sm"
+                      onClick={() => {
+                        handleClose();
+                        onOpenHelpCenter();
+                      }}
+                      className="py-2.5 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 font-bold text-xs transition-colors"
                     >
-                      إرسال الاستشارة للمرشد الزراعي
+                      فتح مركز المساعدة
                     </button>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-1 text-xs">
-                    <div className="font-bold flex items-center gap-1.5 text-emerald-800">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>تم تسجيل طلب الاستشارة بنجاح!</span>
-                    </div>
-                    <p className="text-[11px] text-emerald-900">
-                      رقم المراجعة المرجعي: #{Math.floor(100000 + Math.random() * 900000)}. سيقوم أحد المهندسين الزراعيين المعتمدين بمراجعة الحالة وفق سياسات السلامة.
-                    </p>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {/* Footer Controls */}

@@ -317,34 +317,22 @@ export class NafasReportService {
     }
 
     const supabase = getSupabaseClient();
-    const now = new Date().toISOString();
+    const cleanNotes = sanitizeAndTrim(notes || '', 500, true) || `تحديث الحالة إلى ${newStatus}`;
 
-    // 1. Update report status in reports table
-    const { data: updatedReport, error: updateError } = await supabase
-      .from('reports')
-      .update({
-        status: newStatus,
-        assigned_moderator_id: assignedModeratorId || null,
-        updated_at: now
-      })
-      .eq('id', reportId)
-      .select()
-      .single();
-
-    if (updateError || !updatedReport) {
-      throw new Error(`فشل تحديث حالة البلاغ في قاعدة البيانات: ${updateError?.message || 'Update failed'}`);
-    }
-
-    // 2. Insert audit log in report_audit_logs table
-    await supabase.from('report_audit_logs').insert({
-      report_id: reportId,
-      actor_id: caller.id,
-      actor_name: `${caller.fullName} (${caller.role})`,
-      actor_role: caller.role,
-      previous_status: updatedReport.status,
-      new_status: newStatus,
-      notes: sanitizeAndTrim(notes || '', 500, true) || `تحديث الحالة إلى ${newStatus}`
+    // Atomic server-side moderation update + audit log via SECURITY DEFINER RPC
+    const { data: updatedReportRaw, error: rpcError } = await supabase.rpc('rpc_moderate_report', {
+      p_report_id: reportId,
+      p_new_status: newStatus,
+      p_notes: cleanNotes,
+      p_assigned_moderator_id: assignedModeratorId || null,
     });
+
+    const updatedReport = (
+      Array.isArray(updatedReportRaw) ? updatedReportRaw[0] : updatedReportRaw
+    ) as Record<string, any> | null;
+    if (rpcError || !updatedReport) {
+      throw new Error(`فشل تحديث حالة البلاغ في قاعدة البيانات: ${rpcError?.message || 'Update failed'}`);
+    }
 
     const reportObj: EnvironmentalReport = {
       id: updatedReport.id,
@@ -599,6 +587,11 @@ export class NafasReportService {
     const caller = nafasAuth.getCurrentUser();
     if (!caller || (caller.role !== 'admin' && caller.role !== 'super_admin')) {
       throw new Error('403 Forbidden: تنظيف البيانات التجريبية محصور بمسؤولي النظام.');
+    }
+
+    const hasAal2 = await nafasAuth.verifyAal2Assurance();
+    if (!hasAal2) {
+      throw new Error('403 Forbidden: هذا الإجراء الإداري يتطلب التحقق الثنائي النشط (AAL2 Required).');
     }
 
     if (!this.isConfigured()) {

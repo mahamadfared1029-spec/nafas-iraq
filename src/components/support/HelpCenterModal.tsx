@@ -22,10 +22,14 @@ interface HelpCenterModalProps {
   onClose: () => void;
 }
 
-const getSupportEndpoint = () => {
-  // Keep personal support email out of visible UI while routing FormSubmit messages directly
-  const target = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || ['bvbuhh9', 'gmail.com'].join('@');
-  return `https://formsubmit.co/ajax/${target}`;
+const getSupportEndpoint = (): string | null => {
+  const target = (
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL ||
+    process.env.NEXT_PUBLIC_FORMSUBMIT_ID ||
+    ''
+  ).trim();
+  if (!target) return null;
+  return `https://formsubmit.co/ajax/${encodeURIComponent(target)}`;
 };
 
 const FAQ_ITEMS = [
@@ -91,9 +95,15 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
       return;
     }
 
+    const endpoint = getSupportEndpoint();
+    if (!endpoint) {
+      setSendError('نموذج الإرسال المباشر غير مفعّل في هذه النسخة. يرجى التواصل عبر القنوات الرسمية للمشروع.');
+      return;
+    }
+
     setSending(true);
     try {
-      const res = await fetch(getSupportEndpoint(), {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -118,7 +128,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
       setMessage('');
     } catch (_) {
       setSendError(
-        'تعذر الإرسال التلقائي حالياً. يمكنك الضغط على زر "إرسال عبر تطبيق البريد" أدناه لإرسال رسالتك مباشرة.'
+        'تعذر الإرسال التلقائي حالياً. يرجى المحاولة لاحقاً أو التواصل عبر القنوات الرسمية لمنصة نَفَس.'
       );
     } finally {
       setSending(false);
@@ -295,9 +305,14 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
                 </div>
 
                 <div className="pt-1">
+                  {!getSupportEndpoint() && (
+                    <p className="mb-2 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                      خدمة الإرسال البريدي المباشر غير مهيأة حالياً؛ يمكنك متابعة القنوات الرسمية لمشروع نَفَس للتواصل.
+                    </p>
+                  )}
                   <button
                     type="submit"
-                    disabled={sending}
+                    disabled={sending || !getSupportEndpoint()}
                     className="w-full py-3 px-4 rounded-xl bg-nafas-blue hover:bg-nafas-blue-dark text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
                   >
                     {sending ? (

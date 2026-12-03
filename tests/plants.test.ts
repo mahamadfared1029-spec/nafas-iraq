@@ -224,10 +224,10 @@ describe('4. GIS Governorate Mapping & Distribution Evidence (ربط الخري�
     expect(pontederia).toBeDefined();
     const info = getDocumentedGovernorateIds(pontederia!);
 
-    expect(info.governorateIds.has('dhi-qar')).toBe(true);
+    expect(info.governorateIds.has('dhi_qar')).toBe(true);
     expect(info.governorateIds.has('baghdad')).toBe(true);
     // Must NOT fabricate other random governorates like Nineveh or Anbar
-    expect(info.governorateIds.has('ninawa')).toBe(false);
+    expect(info.governorateIds.has('nineveh')).toBe(false);
     expect(info.isCountryWideOnly).toBe(false);
   });
 

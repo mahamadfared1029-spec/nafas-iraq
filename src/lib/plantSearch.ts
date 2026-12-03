@@ -325,7 +325,7 @@ export function getDocumentedGovernorateIds(plant: PlantRecord): {
       regionsNotes.push(d.region_ar);
       const reg = d.region_ar;
       if (reg.includes('بغداد')) governorateIds.add('baghdad');
-      if (reg.includes('ذي قار')) governorateIds.add('dhi-qar');
+      if (reg.includes('ذي قار')) governorateIds.add('dhi_qar');
       if (reg.includes('أربيل') || reg.includes('اربیل') || reg.includes('چومان')) governorateIds.add('erbil');
       if (reg.includes('دهوك')) governorateIds.add('duhok');
       if (reg.includes('السليمانية') || reg.includes('سليمانية')) governorateIds.add('sulaymaniyah');
@@ -336,11 +336,11 @@ export function getDocumentedGovernorateIds(plant: PlantRecord): {
       if (reg.includes('واسط')) governorateIds.add('wasit');
       if (reg.includes('المثنى')) governorateIds.add('muthanna');
       if (reg.includes('القادسية') || reg.includes('ديوانية')) governorateIds.add('qadisiyyah');
-      if (reg.includes('نينوى') || reg.includes('موصل')) governorateIds.add('ninawa');
+      if (reg.includes('نينوى') || reg.includes('موصل')) governorateIds.add('nineveh');
       if (reg.includes('كركوك')) governorateIds.add('kirkuk');
       if (reg.includes('ميسان')) governorateIds.add('maysan');
       if (reg.includes('ديالى')) governorateIds.add('diyala');
-      if (reg.includes('صلاح الدين')) governorateIds.add('salah-al-din');
+      if (reg.includes('صلاح الدين')) governorateIds.add('saladin');
       if (reg.includes('كربلاء')) governorateIds.add('karbala');
 
       if (reg.includes('شمال العراق')) {
@@ -356,7 +356,7 @@ export function getDocumentedGovernorateIds(plant: PlantRecord): {
         governorateIds.add('wasit');
         governorateIds.add('qadisiyyah');
         governorateIds.add('muthanna');
-        governorateIds.add('dhi-qar');
+        governorateIds.add('dhi_qar');
         governorateIds.add('maysan');
         governorateIds.add('basra');
       }

@@ -5,7 +5,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { corsHeaders } from '../_shared/cors.ts';
+import { getCorsHeaders } from '../_shared/cors.ts';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB strict decoded image cap
 const MAX_IMAGE_BASE64_LENGTH = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
@@ -27,15 +27,16 @@ interface AnalyzePlantRequest {
   notes?: unknown;
 }
 
-function jsonResponse(
-  body: Record<string, unknown>,
-  status: number,
-  extraHeaders: Record<string, string> = {}
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders },
-  });
+function createJsonResponder(corsHeaders: Record<string, string>) {
+  return (
+    body: Record<string, unknown>,
+    status: number,
+    extraHeaders: Record<string, string> = {}
+  ): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders },
+    });
 }
 
 function getClientIp(req: Request): string {
@@ -140,6 +141,9 @@ function sanitizeDiagnosisField(val: unknown, fallback = '', maxLen = 600): stri
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
+  const jsonResponse = createJsonResponder(corsHeaders);
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -147,6 +151,11 @@ serve(async (req) => {
   if (req.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
+
+  let quotaAdminClient: ReturnType<typeof createClient> | null = null;
+  let quotaUserId = '';
+  let quotaDateUtc = '';
+  let quotaConsumed = false;
 
   try {
     const nowMs = Date.now();
@@ -233,8 +242,7 @@ serve(async (req) => {
       );
     }
 
-    // 2. Check daily per-user quota (5 scans/day) — only increment after a successful AI response
-    let currentCount = 0;
+    // 2. Atomically consume daily per-user quota (5 scans/day) BEFORE calling Gemini
     let remainingToday = MAX_DAILY_SCANS_PER_USER;
     const todayUtc = new Date().toISOString().slice(0, 10);
     const adminClient = supabaseServiceKey
@@ -242,17 +250,18 @@ serve(async (req) => {
       : null;
 
     if (adminClient) {
+      quotaAdminClient = adminClient;
+      quotaUserId = user.id;
+      quotaDateUtc = todayUtc;
       try {
-        const { data: usageRow, error: usageErr } = await adminClient
-          .from('plant_ai_usage')
-          .select('request_count')
-          .eq('user_id', user.id)
-          .eq('usage_date', todayUtc)
-          .maybeSingle();
+        const { data: quotaData, error: quotaErr } = await adminClient.rpc('rpc_consume_plant_ai_quota', {
+          p_user_id: user.id,
+          p_usage_date: todayUtc,
+          p_daily_limit: MAX_DAILY_SCANS_PER_USER,
+        });
 
-        if (!usageErr) {
-          currentCount = usageRow?.request_count || 0;
-          if (currentCount >= MAX_DAILY_SCANS_PER_USER) {
+        if (!quotaErr && quotaData) {
+          if (quotaData.allowed === false) {
             return jsonResponse(
               {
                 error: 'QUOTA_EXCEEDED',
@@ -262,10 +271,13 @@ serve(async (req) => {
               429
             );
           }
-          remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - currentCount);
+          quotaConsumed = Boolean(quotaData.allowed);
+          if (typeof quotaData.remaining === 'number') {
+            remainingToday = quotaData.remaining;
+          }
         }
       } catch {
-        // Proceed gracefully if quota table is not yet migrated
+        // Proceed gracefully if quota RPC is not yet migrated
       }
     }
 
@@ -478,6 +490,17 @@ serve(async (req) => {
     }
 
     if (!geminiRes || !geminiRes.ok) {
+      if (quotaConsumed && quotaAdminClient && quotaUserId && quotaDateUtc) {
+        try {
+          await quotaAdminClient.rpc('rpc_refund_plant_ai_quota', {
+            p_user_id: quotaUserId,
+            p_usage_date: quotaDateUtc,
+          });
+          quotaConsumed = false;
+        } catch {
+          // Best-effort refund
+        }
+      }
       const outStatus = lastErrStatus === 429 ? 429 : 502;
       return jsonResponse(
         {
@@ -490,24 +513,6 @@ serve(async (req) => {
         },
         outStatus
       );
-    }
-
-    if (adminClient) {
-      try {
-        const nextCount = currentCount + 1;
-        await adminClient.from('plant_ai_usage').upsert(
-          {
-            user_id: user.id,
-            usage_date: todayUtc,
-            request_count: nextCount,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,usage_date' }
-        );
-        remainingToday = Math.max(0, MAX_DAILY_SCANS_PER_USER - nextCount);
-      } catch {
-        // Non-blocking quota write
-      }
     }
 
     const interaction = await geminiRes.json();
@@ -558,6 +563,16 @@ serve(async (req) => {
 
     return jsonResponse({ ok: true, remainingToday, diagnosis: parsed }, 200);
   } catch (err: any) {
+    if (quotaConsumed && quotaAdminClient && quotaUserId && quotaDateUtc) {
+      try {
+        await quotaAdminClient.rpc('rpc_refund_plant_ai_quota', {
+          p_user_id: quotaUserId,
+          p_usage_date: quotaDateUtc,
+        });
+      } catch {
+        // Best-effort refund
+      }
+    }
     console.error('analyze-plant error:', err);
     const status = err?.status === 429 ? 429 : 500;
     return jsonResponse(
