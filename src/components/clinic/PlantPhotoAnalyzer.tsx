@@ -268,7 +268,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
           </button>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2 nafas-shake">
               <div className="flex items-start gap-2 font-bold">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>{error}</span>
@@ -288,7 +288,37 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
 
         {/* Diagnosis Result Column */}
         <div className="lg:col-span-7">
-          {!diagnosis ? (
+          {analyzing ? (
+            <div
+              className="h-full min-h-[240px] rounded-2xl bg-nafas-sand/50 border border-emerald-300/40 p-5 space-y-4 animate-pulse"
+              aria-busy="true"
+              aria-label="جارٍ تحليل صورة النبات"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-nafas-reed/20 pb-3">
+                <div className="space-y-2 flex-1">
+                  <div className="h-3 w-24 rounded bg-emerald-200/70" />
+                  <div className="h-6 w-48 rounded-lg bg-nafas-reed/30" />
+                  <div className="h-3 w-36 rounded bg-nafas-reed/20" />
+                </div>
+                <div className="h-7 w-24 rounded-full bg-emerald-200/70 shrink-0" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="h-20 rounded-xl bg-white/80 border border-nafas-reed/15 p-3 space-y-2">
+                  <div className="h-3 w-24 rounded bg-nafas-reed/30" />
+                  <div className="h-3 w-full rounded bg-nafas-reed/20" />
+                </div>
+                <div className="h-20 rounded-xl bg-white/80 border border-nafas-reed/15 p-3 space-y-2">
+                  <div className="h-3 w-20 rounded bg-nafas-reed/30" />
+                  <div className="h-3 w-full rounded bg-nafas-reed/20" />
+                </div>
+              </div>
+              <div className="h-24 rounded-xl bg-emerald-50/70 border border-emerald-200/60 p-3.5 space-y-2">
+                <div className="h-3.5 w-32 rounded bg-emerald-200/70" />
+                <div className="h-3 w-full rounded bg-emerald-200/50" />
+                <div className="h-3 w-4/5 rounded bg-emerald-200/40" />
+              </div>
+            </div>
+          ) : !diagnosis ? (
             <div className="h-full min-h-[240px] rounded-2xl bg-nafas-sand/50 border border-nafas-reed/25 p-6 flex flex-col items-center justify-center text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-white border border-nafas-reed/20 flex items-center justify-center text-emerald-700 shadow-sm">
                 <Stethoscope className="w-6 h-6" />

@@ -1,0 +1,11 @@
+/*
+  NAFAS | نَفَس — Production Security Headers (Cloudflare Pages / Static Host)
+  X-Frame-Options is SAMEORIGIN to allow local /intro.html, /nafas-iraq-3d.html, and /nafas-orchid-3d.html iframes.
+*/
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.supabase.co https://server.arcgisonline.com https://tile.openstreetmap.org https://api.mapbox.com https://images.unsplash.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://server.arcgisonline.com https://tile.openstreetmap.org https://api.mapbox.com https://formsubmit.co; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://formsubmit.co;

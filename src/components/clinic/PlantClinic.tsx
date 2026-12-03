@@ -436,7 +436,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold border transition-colors ${
                     activeFiltersCount === 0
                       ? 'bg-nafas-blue text-white border-nafas-blue'
                       : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
@@ -450,7 +450,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                     clearAllFilters();
                     setSelectedStatus('native');
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold border transition-colors ${
                     selectedStatus === 'native'
                       ? 'bg-emerald-700 text-white border-emerald-700'
                       : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
@@ -464,7 +464,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                     clearAllFilters();
                     setSelectedRoute('ingestion');
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold border transition-colors ${
                     selectedRoute === 'ingestion'
                       ? 'bg-red-700 text-white border-red-700'
                       : 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'

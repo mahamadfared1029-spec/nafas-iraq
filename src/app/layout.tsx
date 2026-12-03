@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   description: 'المنظومة التكنولوجية المجتمعية لحماية وتوثيق بيئة العراق، وتحويل الوعي البيئي إلى أثر ميداني موثق بسواعد أهل الرافدين.',
   keywords: ['العراق', 'بيئة', 'تشجير', 'تطوع', 'دجلة', 'الفرات', 'نَفَس', 'NAFAS', 'Mesopotamia', 'Iraq Environment', 'للبيئة الاجتماعية'],
   authors: [{ name: 'NAFAS Initiative' }],
+  referrer: 'strict-origin-when-cross-origin',
   icons: {
     icon: [
       { url: `${BASE_PATH}/favicon.png`, type: 'image/png' },

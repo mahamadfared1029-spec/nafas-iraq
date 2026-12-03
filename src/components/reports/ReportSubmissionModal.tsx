@@ -868,7 +868,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
               )}
 
               {formError && (
-                <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-bold">
+                <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-bold nafas-shake">
                   {formError}
                 </div>
               )}

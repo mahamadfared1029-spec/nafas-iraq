@@ -137,6 +137,24 @@ body {
   }
 }
 
+@keyframes nafasShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
 .nafas-dust-particle {
   animation: nafasDustDrift 6s ease-in-out infinite;
 }
@@ -149,10 +167,20 @@ body {
   animation: nafasFadeZoomOut 0.65s ease-in forwards;
 }
 
+.nafas-shake {
+  animation: nafasShake 0.3s ease-in-out;
+}
+
+.nafas-interactive {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nafas-dust-particle,
   .nafas-stele-rise,
-  .nafas-cinematic-exit {
+  .nafas-cinematic-exit,
+  .nafas-shake,
+  .nafas-interactive {
     animation: none !important;
     transition: none !important;
   }

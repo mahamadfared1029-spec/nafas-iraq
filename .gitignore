@@ -43,6 +43,9 @@ scripts/*supabase*
 security-review-bundle.md
 *.audit.md
 
-# typescript
+# typescript & internal tooling
 *.tsbuildinfo
+tsconfig.tsbuildinfo
 next-env.d.ts
+.nyx/
+docs/internal-security-archive/

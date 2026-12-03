@@ -1041,7 +1041,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
           <button
             type="button"
             onClick={() => setMapLayerMode('vector')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               mapLayerMode === 'vector'
                 ? 'bg-nafas-orchid text-white shadow-sm'
                 : 'text-nafas-ink hover:bg-white/80'
@@ -1054,7 +1054,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
           <button
             type="button"
             onClick={() => setMapLayerMode('gis')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               mapLayerMode === 'gis'
                 ? 'bg-nafas-blue text-white shadow-sm'
                 : 'text-nafas-ink hover:bg-white/80'
@@ -1067,7 +1067,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
           <button
             type="button"
             onClick={() => setMapLayerMode('botanical')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               mapLayerMode === 'botanical'
                 ? 'bg-purple-900 text-white shadow-sm'
                 : 'text-nafas-ink hover:bg-white/80'
@@ -1080,7 +1080,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
           <button
             type="button"
             onClick={() => setMapLayerMode('3d')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
               mapLayerMode === '3d'
                 ? 'bg-amber-900 text-white shadow-sm ring-2 ring-amber-500/50'
                 : 'text-amber-900 bg-amber-100/70 hover:bg-amber-200/80 border border-amber-300/50'
@@ -1189,6 +1189,16 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
           {/* Iframe Viewport */}
           <div className="relative w-full h-[620px] sm:h-[720px] bg-[#1a1926]">
+            <div
+              className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#1a1926] p-6 transition-opacity duration-300 ${
+                map3dLoaded ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+              aria-hidden={map3dLoaded}
+            >
+              <div className="w-20 h-20 rounded-full bg-white/5 border border-amber-500/20 animate-pulse" />
+              <div className="h-4 w-52 rounded-lg bg-white/10 animate-pulse" />
+              <div className="h-3 w-36 rounded bg-white/5 animate-pulse" />
+            </div>
             <iframe
               ref={map3dIframeRef}
               src={`${getAssetUrl('/nafas-iraq-3d.html')}?v=20261127-trees-v2`}

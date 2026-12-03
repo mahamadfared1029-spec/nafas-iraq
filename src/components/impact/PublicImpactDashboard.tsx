@@ -21,6 +21,7 @@ export const PublicImpactDashboard: React.FC = () => {
   const { impactMetrics, reports, campaigns, t } = useNafas();
   const [showMethodology, setShowMethodology] = useState(false);
   const [liveImpact, setLiveImpact] = useState<EnvironmentalImpactSummary | null>(null);
+  const [loadingImpact, setLoadingImpact] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
@@ -30,6 +31,8 @@ export const PublicImpactDashboard: React.FC = () => {
       }
     }).catch(err => {
       console.warn('Live impact fetch fallback notice:', err);
+    }).finally(() => {
+      if (isMounted) setLoadingImpact(false);
     });
     return () => { isMounted = false; };
   }, []);
@@ -110,7 +113,7 @@ export const PublicImpactDashboard: React.FC = () => {
               <Sprout className="w-5 h-5 text-emerald-600" />
             </div>
             <div className="text-3xl font-black font-mono text-emerald-700">
-              {displayTrees}
+              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayTrees}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               سدر، نارنج، ونخيل دائم الرعاية
@@ -124,7 +127,7 @@ export const PublicImpactDashboard: React.FC = () => {
               <Trash2 className="w-5 h-5 text-amber-600" />
             </div>
             <div className="text-3xl font-black font-mono text-amber-700">
-              {displayWasteKg.toLocaleString('ar-IQ')}
+              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayWasteKg.toLocaleString('ar-IQ')}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               بلاستيك ومخلفات ضفاف الأنهر
@@ -138,7 +141,7 @@ export const PublicImpactDashboard: React.FC = () => {
               <Clock className="w-5 h-5 text-blue-600" />
             </div>
             <div className="text-3xl font-black font-mono text-nafas-silt">
-              {displayHours}
+              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayHours}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               موثقة عبر التحقق الميداني
@@ -152,7 +155,7 @@ export const PublicImpactDashboard: React.FC = () => {
               <Award className="w-5 h-5 text-purple-600" />
             </div>
             <div className="text-3xl font-black font-mono text-purple-800">
-              {displayCompletedCampaigns}
+              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayCompletedCampaigns}
             </div>
             <div className="text-[11px] text-purple-700 font-medium">
               مكتملة ومختومة بشهادات
@@ -166,7 +169,7 @@ export const PublicImpactDashboard: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-nafas-blue" />
             </div>
             <div className="text-3xl font-black font-mono text-nafas-silt">
-              {resolvedCount}
+              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : resolvedCount}
             </div>
             <div className="text-[11px] text-nafas-blue font-bold">
               بلاغات أُغلقت بالدليل المصور
