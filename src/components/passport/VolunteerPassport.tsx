@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNafas } from '@/lib/store';
 import { IssuedCertificate, UserRegistration } from '@/types';
+import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { nafasCampaigns } from '@/lib/campaigns/campaignService';
-import { nafasAuth } from '@/lib/auth/authService';
+import { nafasAuth, AuthUser } from '@/lib/auth/authService';
 import { nafasWorkshops } from '@/lib/workshops/workshopService';
 import { WorkshopCertificate } from '@/types/workshops';
 import { WorkshopCertificateCard } from '@/components/workshops/WorkshopCertificateCard';
@@ -21,7 +22,11 @@ import {
   Calendar,
   MapPin,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Camera,
+  Pencil,
+  Trash2,
+  Loader2
 } from 'lucide-react';
 
 interface PassportProps {
@@ -42,6 +47,151 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   const [workshopCertificates, setWorkshopCertificates] = useState<WorkshopCertificate[]>([]);
   const [selectedWorkshopCert, setSelectedWorkshopCert] = useState<WorkshopCertificate | null>(null);
   const [loading, setLoading] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => nafasAuth.getCurrentUser());
+
+  // Inline Profile Edit Modal state
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [editFullName, setEditFullName] = useState('');
+  const [editGovernorateId, setEditGovernorateId] = useState('baghdad');
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [avatarRemoved, setAvatarRemoved] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccessToast, setProfileSuccessToast] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setAuthUser(nafasAuth.getCurrentUser());
+    const unsub = nafasAuth.onAuthStateChange((session) => {
+      setAuthUser(session?.user || null);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  useEffect(() => {
+    if (!profileSuccessToast) return;
+    const timer = setTimeout(() => setProfileSuccessToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [profileSuccessToast]);
+
+  const openProfileEditModal = () => {
+    if (!authUser) return;
+    if (avatarPreviewUrl) {
+      URL.revokeObjectURL(avatarPreviewUrl);
+    }
+    setEditFullName(authUser.fullName || passport.userName || '');
+    setEditGovernorateId(authUser.governorateId || passport.governorateId || 'baghdad');
+    setPendingAvatarFile(null);
+    setAvatarPreviewUrl(null);
+    setAvatarRemoved(false);
+    setProfileError(null);
+    setIsEditProfileOpen(true);
+  };
+
+  const closeProfileEditModal = () => {
+    if (savingProfile) return;
+    if (avatarPreviewUrl) {
+      URL.revokeObjectURL(avatarPreviewUrl);
+    }
+    setAvatarPreviewUrl(null);
+    setPendingAvatarFile(null);
+    setAvatarRemoved(false);
+    setProfileError(null);
+    setIsEditProfileOpen(false);
+  };
+
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProfileError(null);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfileError('يرجى اختيار صورة بصيغة JPEG أو PNG أو WebP فقط.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileError('حجم الصورة يجب أن لا يتجاوز 5 ميغابايت.');
+      return;
+    }
+    if (avatarPreviewUrl) {
+      URL.revokeObjectURL(avatarPreviewUrl);
+    }
+    setPendingAvatarFile(file);
+    setAvatarPreviewUrl(URL.createObjectURL(file));
+    setAvatarRemoved(false);
+    e.target.value = '';
+  };
+
+  const handleRemoveAvatar = () => {
+    if (avatarPreviewUrl) {
+      URL.revokeObjectURL(avatarPreviewUrl);
+    }
+    setPendingAvatarFile(null);
+    setAvatarPreviewUrl(null);
+    setAvatarRemoved(true);
+    setProfileError(null);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authUser) return;
+
+    const cleanedName = editFullName.replace(/\s+/g, ' ').trim();
+    if (cleanedName.length < 3 || cleanedName.length > 80) {
+      setProfileError('يجب أن يتراوح الاسم الكامل بين 3 و 80 حرفاً.');
+      return;
+    }
+
+    const validGov = IRAQ_GOVERNORATES.some((g) => g.id === editGovernorateId);
+    if (!validGov) {
+      setProfileError('يرجى اختيار محافظة صالحة.');
+      return;
+    }
+
+    setProfileError(null);
+    setSavingProfile(true);
+    try {
+      let uploadedAvatarUrl: string | undefined;
+      if (pendingAvatarFile) {
+        setUploadingAvatar(true);
+        uploadedAvatarUrl = await nafasAuth.uploadProfileAvatar(pendingAvatarFile);
+        setUploadingAvatar(false);
+      }
+
+      await nafasAuth.updateProfileDetails({
+        fullName: cleanedName,
+        governorate: editGovernorateId,
+        ...(avatarRemoved
+          ? { avatarUrl: null }
+          : uploadedAvatarUrl
+            ? { avatarUrl: uploadedAvatarUrl }
+            : {}),
+      });
+
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+      setAvatarPreviewUrl(null);
+      setPendingAvatarFile(null);
+      setAvatarRemoved(false);
+      setIsEditProfileOpen(false);
+      setProfileSuccessToast('تم حفظ التغييرات وتحديث ملفك الشخصي بنجاح.');
+    } catch (err) {
+      setUploadingAvatar(false);
+      setProfileError(err instanceof Error ? err.message : 'تعذر حفظ التغييرات، يرجى المحاولة مجدداً.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen && nafasAuth.isAuthenticated()) {
@@ -145,43 +295,120 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              {/* Identity Card */}
-              <div className="p-6 rounded-3xl bg-gradient-to-r from-nafas-sand via-white to-nafas-sand border border-nafas-reed/15 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-nafas-silt text-white flex items-center justify-center font-black text-2xl shadow-md border-2 border-nafas-blue shrink-0">
-                    {passport.userName.charAt(0) || 'ن'}
+              {profileSuccessToast && (
+                <div
+                  role="status"
+                  className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-3 shadow-sm animate-in fade-in"
+                >
+                  <div className="flex items-center gap-2 font-bold text-xs">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{profileSuccessToast}</span>
                   </div>
-                  <div className="space-y-1">
-                    <h3 className="text-xl font-black text-nafas-silt">
-                      {passport.userName}
-                    </h3>
-                    <div className="flex items-center gap-2 text-xs text-nafas-neutral-slate">
-                      <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
-                        متطوع بيئي موثّق
+                  <button
+                    type="button"
+                    onClick={() => setProfileSuccessToast(null)}
+                    className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700"
+                    aria-label="إغلاق الإشعار"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Identity Card */}
+              {(() => {
+                const displayName = authUser?.fullName || passport.userName;
+                const activeGovId = authUser?.governorateId || passport.governorateId;
+                const govLabel = IRAQ_GOVERNORATES.find((g) => g.id === activeGovId)?.nameAr;
+
+                return (
+                  <div className="p-6 rounded-3xl bg-gradient-to-r from-nafas-sand via-white to-nafas-sand border border-nafas-reed/15 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
+                    <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-right">
+                      <button
+                        type="button"
+                        onClick={authUser ? openProfileEditModal : undefined}
+                        disabled={!authUser}
+                        title={authUser ? 'تغيير الصورة وتعديل الملف الشخصي' : undefined}
+                        className={`relative group shrink-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nafas-blue focus-visible:ring-offset-2 ${
+                          authUser ? 'cursor-pointer' : 'cursor-default'
+                        }`}
+                      >
+                        {authUser?.avatarUrl ? (
+                          <img
+                            src={authUser.avatarUrl}
+                            alt={displayName}
+                            className="object-cover rounded-2xl w-20 h-20 shadow-md border-2 border-nafas-blue"
+                          />
+                        ) : (
+                          <div className="w-20 h-20 rounded-2xl bg-nafas-silt text-white flex items-center justify-center font-black text-2xl shadow-md border-2 border-nafas-blue">
+                            {displayName?.trim().charAt(0) || 'ن'}
+                          </div>
+                        )}
+                        {authUser && (
+                          <span
+                            className={`absolute -bottom-1.5 -left-1.5 flex items-center gap-1 rounded-xl border border-white shadow-md transition-transform group-hover:scale-105 ${
+                              authUser.avatarUrl
+                                ? 'bg-nafas-blue text-white p-1.5'
+                                : 'bg-nafas-blue text-white px-2 py-1 text-[10px] font-bold'
+                            }`}
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            {!authUser.avatarUrl && <span>تغيير الصورة</span>}
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                          <h3 className="text-xl font-black text-nafas-silt">
+                            {displayName}
+                          </h3>
+                          {authUser && (
+                            <button
+                              type="button"
+                              onClick={openProfileEditModal}
+                              className="px-2.5 py-1 rounded-xl border border-nafas-blue/30 bg-white hover:bg-nafas-misty/40 text-nafas-blue text-[11px] font-bold flex items-center gap-1 transition-colors shadow-xs"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>تعديل الملف الشخصي</span>
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-nafas-neutral-slate">
+                          <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">
+                            متطوع بيئي موثّق
+                          </span>
+                          {govLabel && (
+                            <span className="flex items-center gap-1 bg-nafas-ivory px-2 py-0.5 rounded border border-nafas-reed/20 text-[11px] font-bold text-nafas-silt">
+                              <MapPin className="w-3 h-3 text-nafas-blue" />
+                              {govLabel}
+                            </span>
+                          )}
+                          {passport.userPhoneMasked && (
+                            <span className="flex items-center gap-1 font-mono text-[11px] text-gray-500">
+                              <Lock className="w-3 h-3 text-nafas-blue" />
+                              {passport.userPhoneMasked}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Impact Points Counter */}
+                    <div className="text-center bg-nafas-ivory px-5 py-3 rounded-2xl border border-nafas-reed/15 shadow-sm">
+                      <span className="text-xs text-nafas-neutral-slate font-bold block">
+                        رصيد نقاط الأثر (الموثقة)
                       </span>
-                      {passport.userPhoneMasked && (
-                        <span className="flex items-center gap-1 font-mono text-[11px] text-gray-500">
-                          <Lock className="w-3 h-3 text-nafas-blue" />
-                          {passport.userPhoneMasked}
-                        </span>
-                      )}
+                      <span className="text-3xl font-black font-mono text-nafas-blue">
+                        {passport.points}
+                      </span>
+                      <span className="text-[10px] text-emerald-700 block mt-0.5 font-bold">
+                        مستحق للمكافآت المجتمعية
+                      </span>
                     </div>
                   </div>
-                </div>
-
-                {/* Impact Points Counter */}
-                <div className="text-center bg-nafas-ivory px-5 py-3 rounded-2xl border border-nafas-reed/15 shadow-sm">
-                  <span className="text-xs text-nafas-neutral-slate font-bold block">
-                    رصيد نقاط الأثر (الموثقة)
-                  </span>
-                  <span className="text-3xl font-black font-mono text-nafas-blue">
-                    {passport.points}
-                  </span>
-                  <span className="text-[10px] text-emerald-700 block mt-0.5 font-bold">
-                    مستحق للمكافآت المجتمعية
-                  </span>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* 4 Core Quantitative Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -397,6 +624,170 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
         certificate={selectedWorkshopCert}
         onClose={() => setSelectedWorkshopCert(null)}
       />
+
+      {/* Inline Profile Edit Modal */}
+      {isEditProfileOpen && authUser && (
+        <div
+          className="fixed inset-0 z-[60] bg-nafas-silt/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-profile-title"
+        >
+          <div className="bg-nafas-ivory w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-nafas-reed/25 shadow-2xl overflow-hidden text-right font-arabic animate-in fade-in zoom-in-95">
+            <div className="bg-nafas-silt text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
+              <button
+                type="button"
+                onClick={closeProfileEditModal}
+                disabled={savingProfile}
+                className="p-1.5 rounded-full hover:bg-white/10 text-white transition-colors disabled:opacity-50"
+                aria-label="إغلاق نافذة تعديل الملف الشخصي"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <h4 id="edit-profile-title" className="font-black text-base">
+                تعديل الملف الشخصي
+              </h4>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto text-xs">
+              {profileError && (
+                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-2 font-bold">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>{profileError}</span>
+                </div>
+              )}
+
+              {/* Avatar Upload / Preview / Remove */}
+              {(() => {
+                const effectiveAvatar = avatarRemoved
+                  ? null
+                  : avatarPreviewUrl || authUser.avatarUrl || null;
+                const initialChar = (editFullName || authUser.fullName || 'ن').trim().charAt(0) || 'ن';
+
+                return (
+                  <div className="flex flex-col items-center gap-3 p-4 rounded-2xl bg-nafas-sand/70 border border-nafas-reed/15">
+                    <div className="relative">
+                      {effectiveAvatar ? (
+                        <img
+                          src={effectiveAvatar}
+                          alt={editFullName || authUser.fullName}
+                          className="w-20 h-20 rounded-2xl object-cover border-2 border-nafas-blue shadow-md"
+                        />
+                      ) : (
+                        <div className="w-20 h-20 rounded-2xl bg-nafas-silt text-white flex items-center justify-center font-black text-2xl border-2 border-nafas-blue shadow-md">
+                          {initialChar}
+                        </div>
+                      )}
+                      {uploadingAvatar && (
+                        <div className="absolute inset-0 rounded-2xl bg-nafas-silt/70 flex items-center justify-center">
+                          <Loader2 className="w-6 h-6 text-white animate-spin" />
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarFileChange}
+                      className="hidden"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={savingProfile}
+                        className="px-3 py-1.5 rounded-xl bg-nafas-blue hover:bg-nafas-blue-dark text-white font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{effectiveAvatar ? 'تغيير الصورة' : 'رفع صورة'}</span>
+                      </button>
+
+                      {effectiveAvatar && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveAvatar}
+                          disabled={savingProfile}
+                          className="px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>إزالة الصورة</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-nafas-neutral-slate text-center">
+                      JPEG أو PNG أو WebP — تُقص وتُضغط تلقائياً لحماية خصوصيتك.
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {/* Full Name */}
+              <div className="space-y-1.5">
+                <label htmlFor="passport-edit-fullname" className="block font-bold text-nafas-silt">
+                  الاسم الكامل
+                </label>
+                <input
+                  id="passport-edit-fullname"
+                  type="text"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  minLength={3}
+                  maxLength={80}
+                  required
+                  disabled={savingProfile}
+                  placeholder="أدخل اسمك الكامل (3 إلى 80 حرفاً)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-nafas-reed/30 bg-white text-nafas-silt font-medium focus:outline-none focus:ring-2 focus:ring-nafas-blue disabled:opacity-50"
+                />
+                <p className="text-[11px] text-nafas-neutral-slate leading-relaxed">
+                  ملاحظة: ستعتمد الشهادات التطوعية والتدريبية الصادرة مستقبلاً هذا الاسم المحدّث.
+                </p>
+              </div>
+
+              {/* Governorate */}
+              <div className="space-y-1.5">
+                <label htmlFor="passport-edit-governorate" className="block font-bold text-nafas-silt">
+                  المحافظة
+                </label>
+                <select
+                  id="passport-edit-governorate"
+                  value={editGovernorateId}
+                  onChange={(e) => setEditGovernorateId(e.target.value)}
+                  disabled={savingProfile}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-nafas-reed/30 bg-white text-nafas-silt font-medium focus:outline-none focus:ring-2 focus:ring-nafas-blue disabled:opacity-50"
+                >
+                  {IRAQ_GOVERNORATES.map((gov) => (
+                    <option key={gov.id} value={gov.id}>
+                      {gov.nameAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center gap-2.5 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-nafas-blue hover:bg-nafas-blue-dark text-white font-bold flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-50"
+                >
+                  {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{savingProfile ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeProfileEditModal}
+                  disabled={savingProfile}
+                  className="py-2.5 px-4 rounded-xl border border-nafas-reed/30 bg-white hover:bg-nafas-sand text-nafas-silt font-bold transition-colors disabled:opacity-50"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

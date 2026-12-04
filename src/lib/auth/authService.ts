@@ -13,8 +13,14 @@
 import { Role, UserProfile, AdminAuditLogItem } from '@/types';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 import { getBasePath } from '@/lib/basePath';
+import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { User, Session } from '@supabase/supabase-js';
-import { isSafeName, isValidPhone, sanitizeAndTrim, sanitizePhone } from '../security/inputSanitizer';
+import { isSafeName, isSafeHttpUrl, isValidPhone, sanitizeAndTrim, sanitizePhone } from '../security/inputSanitizer';
+import { validateImageFileSync, validateImageMagicBytes } from '../security/imageUploadValidator';
+
+export interface AuthUser extends Omit<UserProfile, 'avatarUrl'> {
+  avatarUrl?: string | null;
+}
 
 export interface AuthSession {
   token: string;
@@ -159,24 +165,7 @@ class NafasAuthService {
         updated_at: user.updated_at || user.created_at
       };
 
-      const extras = this.getProfileExtras(activeProfile.id);
-      const userProfile: UserProfile = {
-        id: activeProfile.id,
-        email: activeProfile.email,
-        fullName: activeProfile.full_name,
-        role: activeProfile.role as Role,
-        governorateId: activeProfile.governorate_id,
-        avatarUrl: extras.avatarUrl ?? user.user_metadata?.avatar_url,
-        bio: extras.bio ?? user.user_metadata?.bio,
-        phone: extras.phone ?? user.user_metadata?.phone,
-        specialty: extras.specialty ?? user.user_metadata?.specialty,
-        points: activeProfile.points || 0,
-        isVerifiedVolunteer: Boolean(activeProfile.is_verified_volunteer),
-        mfaEnabled: Boolean(activeProfile.mfa_enabled),
-        isSuspended: Boolean(activeProfile.is_suspended),
-        createdAt: activeProfile.created_at,
-        updatedAt: activeProfile.updated_at
-      };
+      const userProfile = this.buildAuthUser(activeProfile, user);
 
       this.currentSession = {
         token: session.access_token,
@@ -196,6 +185,7 @@ class NafasAuthService {
             fullName: user.user_metadata?.full_name || user.user_metadata?.name || 'مواطن نَفَس',
             role: 'citizen',
             governorateId: user.user_metadata?.governorate_id || 'baghdad',
+            avatarUrl: user.user_metadata?.avatar_url || undefined,
             points: 0,
             isVerifiedVolunteer: false,
             mfaEnabled: false,
@@ -210,6 +200,36 @@ class NafasAuthService {
       }
       this.notifyListeners();
     }
+  }
+
+  private buildAuthUser(
+    profile: Record<string, any>,
+    supabaseUser?: User | null
+  ): UserProfile {
+    const extras = this.getProfileExtras(profile.id);
+    const resolvedAvatar =
+      profile.avatar_url ||
+      supabaseUser?.user_metadata?.avatar_url ||
+      extras.avatarUrl ||
+      undefined;
+
+    return {
+      id: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      role: profile.role as Role,
+      governorateId: profile.governorate_id,
+      avatarUrl: resolvedAvatar,
+      bio: extras.bio ?? supabaseUser?.user_metadata?.bio,
+      phone: extras.phone ?? supabaseUser?.user_metadata?.phone,
+      specialty: extras.specialty ?? supabaseUser?.user_metadata?.specialty,
+      points: profile.points || 0,
+      isVerifiedVolunteer: Boolean(profile.is_verified_volunteer),
+      mfaEnabled: Boolean(profile.mfa_enabled),
+      isSuspended: Boolean(profile.is_suspended),
+      createdAt: profile.created_at,
+      updatedAt: profile.updated_at
+    };
   }
 
   private getProfileExtras(userId: string): { avatarUrl?: string; bio?: string; phone?: string; specialty?: string } {
@@ -298,6 +318,333 @@ class NafasAuthService {
       bio: cleanBio,
       phone: cleanPhone,
       specialty: cleanSpecialty,
+      updatedAt: now
+    };
+
+    if (this.currentSession) {
+      this.currentSession = {
+        ...this.currentSession,
+        user: updatedUser
+      };
+      this.notifyListeners();
+    }
+
+    return updatedUser;
+  }
+
+  /**
+   * Resize and center-crop an image file to a 320x320 square WebP (or JPEG fallback) via offscreen Canvas.
+   */
+  private async resizeAvatarToSquareBlob(
+    file: File,
+    size = 320,
+    quality = 0.85
+  ): Promise<{ blob: Blob; contentType: 'image/webp' | 'image/jpeg'; ext: 'webp' | 'jpg' }> {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      throw new Error('معالجة الصور عبر المتصفح غير متاحة في هذه البيئة.');
+    }
+
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('الملف المختار ليس صورة صالحة.'));
+      };
+
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        try {
+          const imgWidth = img.naturalWidth || img.width;
+          const imgHeight = img.naturalHeight || img.height;
+          if (!imgWidth || !imgHeight) {
+            reject(new Error('تعذّر تحديد أبعاد الصورة.'));
+            return;
+          }
+
+          const minSide = Math.min(imgWidth, imgHeight);
+          const sx = (imgWidth - minSide) / 2;
+          const sy = (imgHeight - minSide) / 2;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('تعذّر تهيئة معالج الصور (Canvas) لتجهيز الصورة الشخصية.'));
+            return;
+          }
+
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+          const tryJpegFallback = () => {
+            canvas.toBlob(
+              (jpegBlob) => {
+                if (!jpegBlob) {
+                  reject(new Error('فشل ضغط الصورة الشخصية.'));
+                  return;
+                }
+                resolve({ blob: jpegBlob, contentType: 'image/jpeg', ext: 'jpg' });
+              },
+              'image/jpeg',
+              quality
+            );
+          };
+
+          canvas.toBlob(
+            (webpBlob) => {
+              if (webpBlob && webpBlob.type === 'image/webp') {
+                resolve({ blob: webpBlob, contentType: 'image/webp', ext: 'webp' });
+                return;
+              }
+              tryJpegFallback();
+            },
+            'image/webp',
+            quality
+          );
+        } catch {
+          reject(new Error('تعذّر ضغط وتجهيز الصورة الشخصية.'));
+        }
+      };
+
+      img.src = objectUrl;
+    });
+  }
+
+  /**
+   * Validate, resize (320x320 WebP/JPEG), upload to `profile-avatars`,
+   * clean up older avatars, and sync `profiles.avatar_url` + auth metadata.
+   */
+  public async uploadProfileAvatar(file: File): Promise<string> {
+    const user = this.getCurrentUser();
+    if (!user) {
+      throw new Error('يجب تسجيل الدخول لرفع الصورة الشخصية.');
+    }
+
+    if (!this.isConfigured()) {
+      throw new Error('رفع الصورة الشخصية يتطلب اتصالاً نشطاً بـ Supabase.');
+    }
+
+    const syncCheck = validateImageFileSync(file);
+    if (!syncCheck.valid) {
+      throw new Error(syncCheck.error || 'ملف الصورة غير صالح.');
+    }
+
+    const magicCheck = await validateImageMagicBytes(file);
+    if (!magicCheck.valid) {
+      throw new Error(magicCheck.error || 'محتوى الملف لا يطابق صورة صالحة.');
+    }
+
+    const { blob, contentType, ext } = await this.resizeAvatarToSquareBlob(file, 320, 0.85);
+    if (blob.size > 2 * 1024 * 1024) {
+      throw new Error('حجم الصورة بعد الضغط يتجاوز الحد الأقصى المسموح به (2 ميجابايت).');
+    }
+
+    const supabase = getSupabaseClient();
+    const storagePath = `${user.id}/avatar-${Date.now()}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('profile-avatars')
+      .upload(storagePath, blob, {
+        contentType,
+        upsert: false
+      });
+
+    if (uploadError) {
+      throw new Error(`فشل رفع الصورة الشخصية: ${uploadError.message}`);
+    }
+
+    // Best-effort cleanup of older avatar files in the user's folder
+    try {
+      const { data: existingFiles } = await supabase.storage
+        .from('profile-avatars')
+        .list(user.id);
+      if (existingFiles && existingFiles.length > 0) {
+        const oldPaths = existingFiles
+          .map((f) => `${user.id}/${f.name}`)
+          .filter((p) => p !== storagePath);
+        if (oldPaths.length > 0) {
+          await supabase.storage.from('profile-avatars').remove(oldPaths);
+        }
+      }
+    } catch (_) {}
+
+    const { data: publicUrlData } = supabase.storage
+      .from('profile-avatars')
+      .getPublicUrl(storagePath);
+
+    const avatarUrl = publicUrlData.publicUrl;
+    const now = new Date().toISOString();
+
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .update({
+        avatar_url: avatarUrl,
+        updated_at: now
+      })
+      .eq('id', user.id);
+
+    if (profileError) {
+      throw new Error(`فشل تحديث رابط الصورة في الملف الشخصي: ${profileError.message}`);
+    }
+
+    const { error: authMetaError } = await supabase.auth.updateUser({
+      data: { avatar_url: avatarUrl }
+    });
+    if (authMetaError) {
+      console.warn('[NAFAS Auth] Failed to sync avatar_url to auth metadata:', authMetaError.message);
+    }
+
+    const extras = this.getProfileExtras(user.id);
+    this.saveProfileExtras(user.id, { ...extras, avatarUrl });
+
+    if (this.currentSession) {
+      this.currentSession = {
+        ...this.currentSession,
+        user: {
+          ...this.currentSession.user,
+          avatarUrl,
+          updatedAt: now
+        }
+      };
+      this.notifyListeners();
+    }
+
+    return avatarUrl;
+  }
+
+  /**
+   * Update user's full name, governorate, and optional avatar URL across
+   * `public.profiles`, Supabase Auth user metadata, and `public.community_trees`.
+   */
+  public async updateProfileDetails({
+    fullName,
+    governorate,
+    avatarUrl
+  }: {
+    fullName: string;
+    governorate: string;
+    avatarUrl?: string | null;
+  }): Promise<AuthUser> {
+    const user = this.getCurrentUser();
+    if (!user) {
+      throw new Error('يجب تسجيل الدخول لتحديث الملف الشخصي.');
+    }
+
+    const strippedName = (fullName || '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\s+/g, ' ');
+    const cleanFullName = sanitizeAndTrim(strippedName, 80);
+    if (!isSafeName(cleanFullName, 3, 80)) {
+      throw new Error('يرجى إدخال الاسم الكامل (3 إلى 80 حرفاً) دون رموز غير مسموحة.');
+    }
+
+    const govInput = sanitizeAndTrim(governorate || '', 64);
+    const matchedGov = IRAQ_GOVERNORATES.find(
+      (g) =>
+        g.id === govInput ||
+        g.nameAr === govInput ||
+        g.nameEn.toLowerCase() === govInput.toLowerCase()
+    );
+    if (!matchedGov) {
+      throw new Error('يرجى اختيار محافظة عراقية صالحة.');
+    }
+    const validGovernorateId = matchedGov.id;
+
+    let resolvedAvatarUrl: string | null | undefined = undefined;
+    if (avatarUrl !== undefined) {
+      if (avatarUrl === null || avatarUrl === '') {
+        resolvedAvatarUrl = null;
+      } else if (isSafeHttpUrl(avatarUrl)) {
+        resolvedAvatarUrl = avatarUrl.trim();
+      } else {
+        throw new Error('رابط الصورة الشخصية غير صالح.');
+      }
+    }
+
+    const now = new Date().toISOString();
+
+    if (this.isConfigured()) {
+      const supabase = getSupabaseClient();
+
+      const profileUpdatePayload: {
+        full_name: string;
+        governorate_id: string;
+        updated_at: string;
+        avatar_url?: string | null;
+      } = {
+        full_name: cleanFullName,
+        governorate_id: validGovernorateId,
+        updated_at: now
+      };
+      if (resolvedAvatarUrl !== undefined) {
+        profileUpdatePayload.avatar_url = resolvedAvatarUrl;
+      }
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update(profileUpdatePayload)
+        .eq('id', user.id);
+
+      if (profileError) {
+        throw new Error(`فشل حفظ تعديلات الملف الشخصي: ${profileError.message}`);
+      }
+
+      const { error: authUpdateError } = await supabase.auth.updateUser({
+        data: {
+          full_name: cleanFullName,
+          governorate_id: validGovernorateId,
+          governorate: validGovernorateId,
+          ...(resolvedAvatarUrl !== undefined ? { avatar_url: resolvedAvatarUrl } : {})
+        }
+      });
+      if (authUpdateError) {
+        console.warn('[NAFAS Auth] Failed to sync profile details to auth metadata:', authUpdateError.message);
+      }
+
+      // If avatar was explicitly removed, clean up stored avatar files in user's folder
+      if (resolvedAvatarUrl === null) {
+        try {
+          const { data: existingFiles } = await supabase.storage
+            .from('profile-avatars')
+            .list(user.id);
+          if (existingFiles && existingFiles.length > 0) {
+            await supabase.storage
+              .from('profile-avatars')
+              .remove(existingFiles.map((f) => `${user.id}/${f.name}`));
+          }
+        } catch (_) {}
+      }
+
+      // Sync author_name on user's planted community tree (respecting 40-char DB check constraint)
+      try {
+        await supabase
+          .from('community_trees')
+          .update({
+            author_name: cleanFullName.slice(0, 40).trim(),
+            governorate_id: validGovernorateId,
+            updated_at: now
+          })
+          .eq('user_id', user.id);
+      } catch (_) {}
+    }
+
+    const extras = this.getProfileExtras(user.id);
+    if (resolvedAvatarUrl !== undefined) {
+      if (resolvedAvatarUrl === null) {
+        const { avatarUrl: _removed, ...restExtras } = extras;
+        this.saveProfileExtras(user.id, restExtras);
+      } else {
+        this.saveProfileExtras(user.id, { ...extras, avatarUrl: resolvedAvatarUrl });
+      }
+    }
+
+    const updatedUser: UserProfile = {
+      ...user,
+      fullName: cleanFullName,
+      governorateId: validGovernorateId,
+      ...(resolvedAvatarUrl !== undefined ? { avatarUrl: resolvedAvatarUrl || undefined } : {}),
       updatedAt: now
     };
 
@@ -579,24 +926,7 @@ class NafasAuthService {
       }
     } catch (_) {}
 
-    const extras = this.getProfileExtras(profile.id);
-    const userProfile: UserProfile = {
-      id: profile.id,
-      email: profile.email,
-      fullName: profile.full_name,
-      role: profile.role as Role,
-      governorateId: profile.governorate_id,
-      avatarUrl: extras.avatarUrl ?? authData.user.user_metadata?.avatar_url,
-      bio: extras.bio ?? authData.user.user_metadata?.bio,
-      phone: extras.phone ?? authData.user.user_metadata?.phone,
-      specialty: extras.specialty ?? authData.user.user_metadata?.specialty,
-      points: profile.points,
-      isVerifiedVolunteer: profile.is_verified_volunteer,
-      mfaEnabled: Boolean(profile.mfa_enabled),
-      isSuspended: Boolean(profile.is_suspended),
-      createdAt: profile.created_at,
-      updatedAt: profile.updated_at
-    };
+    const userProfile = this.buildAuthUser(profile, authData.user);
 
     this.currentSession = {
       token: authData.session.access_token,
@@ -1188,17 +1518,10 @@ class NafasAuthService {
     }
 
     const userProfile: UserProfile = {
-      id: updatedProfile.id,
-      email: updatedProfile.email,
-      fullName: updatedProfile.full_name,
+      ...this.buildAuthUser(updatedProfile),
       role: 'super_admin',
-      governorateId: updatedProfile.governorate_id,
-      points: updatedProfile.points,
-      isVerifiedVolunteer: updatedProfile.is_verified_volunteer,
       mfaEnabled: true,
-      isSuspended: false,
-      createdAt: updatedProfile.created_at,
-      updatedAt: updatedProfile.updated_at
+      isSuspended: false
     };
 
     this.currentSession = {
@@ -1326,6 +1649,7 @@ class NafasAuthService {
       fullName: p.full_name,
       role: p.role as Role,
       governorateId: p.governorate_id,
+      avatarUrl: p.avatar_url ?? undefined,
       points: p.points,
       isVerifiedVolunteer: p.is_verified_volunteer,
       mfaEnabled: p.mfa_enabled,

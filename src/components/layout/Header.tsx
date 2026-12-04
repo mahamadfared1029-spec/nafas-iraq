@@ -83,6 +83,24 @@ export const Header: React.FC<HeaderProps> = ({
 
   const currentRoleBadge = authUser ? getRoleBadge(authUser.role) : { label: 'زائر عام', badgeColor: 'bg-stone-200 text-stone-700' };
 
+  const renderUserAvatar = (user: UserProfile) => {
+    const initial = user.fullName?.trim().charAt(0) || 'ن';
+    if (user.avatarUrl) {
+      return (
+        <img
+          src={user.avatarUrl}
+          alt={user.fullName}
+          className="w-7 h-7 rounded-full object-cover border border-nafas-blue/40 shrink-0"
+        />
+      );
+    }
+    return (
+      <div className="w-7 h-7 rounded-full bg-nafas-misty flex items-center justify-center text-nafas-blue text-xs font-bold border border-nafas-blue/30 shrink-0">
+        {initial}
+      </div>
+    );
+  };
+
   const navItems = [
     { id: 'home', label: 'الرئيسية', icon: Home },
     { id: 'map', label: t.mapNav, icon: MapPin },
@@ -217,24 +235,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                {onOpenProfileModal && (
-                  <button
-                    onClick={onOpenProfileModal}
-                    className="px-2.5 py-1.5 rounded-xl border border-nafas-reed/40 bg-nafas-ivory hover:bg-nafas-misty/30 text-nafas-silt text-xs font-bold flex items-center gap-1.5 transition-all"
-                    title="تعديل الملف الشخصي (الاسم والصورة والنبذة)"
-                  >
-                    {authUser.avatarUrl ? (
-                      <img
-                        src={authUser.avatarUrl}
-                        alt={authUser.fullName}
-                        className="w-5 h-5 rounded-full object-cover border border-nafas-blue/40"
-                      />
-                    ) : (
-                      <UserCircle className="w-4 h-4 text-nafas-blue" />
-                    )}
-                    <span className="max-w-[90px] truncate">{authUser.fullName.split(' ')[0]}</span>
-                  </button>
-                )}
+                <button
+                  onClick={onOpenProfileModal || onOpenPassportModal}
+                  className="px-2.5 py-1 rounded-xl border border-nafas-reed/40 bg-nafas-ivory hover:bg-nafas-misty/30 text-nafas-silt text-xs font-bold flex items-center gap-1.5 transition-all"
+                  title="تعديل الملف الشخصي (الاسم والصورة والنبذة)"
+                >
+                  {renderUserAvatar(authUser)}
+                  <span className="max-w-[130px] truncate">{authUser.fullName}</span>
+                </button>
 
                 <button
                   onClick={onOpenPassportModal}
@@ -299,10 +307,10 @@ export const Header: React.FC<HeaderProps> = ({
             {authUser ? (
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                className="px-2.5 py-1.5 rounded-xl border border-nafas-blue/30 bg-nafas-ivory text-nafas-silt text-xs font-bold flex items-center gap-1 shadow-sm"
+                className="px-2 py-1 rounded-xl border border-nafas-blue/30 bg-nafas-ivory text-nafas-silt text-xs font-bold flex items-center gap-1.5 shadow-sm"
               >
-                <UserCircle className="w-4 h-4 text-nafas-blue" />
-                <span className="max-w-[70px] truncate">{authUser.fullName.split(' ')[0]}</span>
+                {renderUserAvatar(authUser)}
+                <span className="max-w-[85px] truncate">{authUser.fullName}</span>
                 {authUser.mfaEnabled ? (
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                 ) : (
@@ -338,10 +346,8 @@ export const Header: React.FC<HeaderProps> = ({
           {authUser ? (
             <div className="p-3.5 bg-white rounded-2xl border border-nafas-reed/30 shadow-sm space-y-2.5">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-full bg-nafas-misty flex items-center justify-center text-nafas-blue font-bold">
-                    {authUser.fullName.charAt(0)}
-                  </div>
+                <div className="flex items-center gap-2.5">
+                  {renderUserAvatar(authUser)}
                   <div>
                     <div className="text-xs font-bold text-[#222238]">{authUser.fullName}</div>
                     <div className="text-[10px] text-gray-500">{authUser.email}</div>
