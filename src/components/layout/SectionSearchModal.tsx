@@ -17,7 +17,8 @@ import {
   AlertCircle,
   HelpCircle,
   Lock,
-  ChevronLeft
+  ChevronLeft,
+  ShoppingBag
 } from 'lucide-react';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 
@@ -80,6 +81,15 @@ const SECTIONS: SearchableSection[] = [
     keywords: ['صيدلية', 'نبات', 'زراعة', 'تسمم', 'اسعاف', 'علاج', 'آفات', 'clinic'],
     icon: HeartHandshake,
     actionType: 'view'
+  },
+  {
+    id: 'store',
+    title: 'متجر النباتات والعلاجات الزراعية',
+    subtitle: 'اطلب النباتات وتربة البتموز والأسمدة مع توصيل لباب المنزل',
+    keywords: ['متجر', 'شراء', 'نباتات', 'بتموز', 'بيتموس', 'سماد', 'تربة', 'مشتل', 'توصيل', 'store', 'shop'],
+    icon: ShoppingBag,
+    actionType: 'view',
+    badge: 'جديد'
   },
   {
     id: 'orchid-3d',

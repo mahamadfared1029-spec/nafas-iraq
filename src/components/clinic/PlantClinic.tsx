@@ -16,6 +16,7 @@ import {
 import { PlantDetailModal } from '@/components/clinic/PlantDetailModal';
 import { PlantTriageModal } from '@/components/clinic/PlantTriageModal';
 import { PlantPhotoAnalyzer } from '@/components/clinic/PlantPhotoAnalyzer';
+import { PharmacyTreatmentStrip } from '@/components/store/PharmacyTreatmentStrip';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
 import { 
   HeartHandshake, 
@@ -41,14 +42,19 @@ import {
   Info, 
   Lock,
   Layers,
-  PhoneCall
+  PhoneCall,
+  ShoppingBag
 } from 'lucide-react';
 
 interface PlantClinicProps {
   initialShow3D?: boolean;
+  onNavigateToStore?: () => void;
 }
 
-export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false }) => {
+export const PlantClinic: React.FC<PlantClinicProps> = ({
+  initialShow3D = false,
+  onNavigateToStore,
+}) => {
   const { t } = useNafas();
 
   // Active Tab: 'triage' | 'catalog' | 'problems' | 'calendar' | 'policies'
@@ -268,6 +274,21 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                 <Flame className="w-4 h-4 text-red-600" />
                 <span>إسعاف التسمم (911)</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (onNavigateToStore) {
+                    onNavigateToStore();
+                  } else if (typeof window !== 'undefined') {
+                    window.location.hash = '#store';
+                  }
+                }}
+                className="px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center gap-2"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>متجر النباتات والعلاجات</span>
+              </button>
             </div>
           </div>
         </div>
@@ -275,7 +296,10 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
         {/* ======================================================== */}
         {/* GEMINI AI PLANT PHOTO IDENTIFICATION & DIAGNOSIS         */}
         {/* ======================================================== */}
-        <PlantPhotoAnalyzer onFallbackToTriage={() => launchTriageForPlant()} />
+        <PlantPhotoAnalyzer
+          onFallbackToTriage={() => launchTriageForPlant()}
+          onNavigateToStore={onNavigateToStore}
+        />
 
         {/* ======================================================== */}
         {/* 3D ORCHID INTERACTIVE BOTANICAL ENTRANCE                */}
@@ -893,6 +917,15 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
                       </div>
                     )}
 
+                    <PharmacyTreatmentStrip
+                      compact
+                      diagnosisTitle={title}
+                      diagnosisSummary={causesText}
+                      treatmentText={careSteps.join(' ')}
+                      symptomsText={signsText}
+                      onNavigateToStore={onNavigateToStore}
+                    />
+
                     {escalateText && (
                       <div className="text-[11px] text-stone-500 pt-1">
                         <strong>متى تستشير مختصاً: </strong>{escalateText}
@@ -1091,6 +1124,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({ initialShow3D = false 
           setTriageInitialPlantId(undefined);
         }}
         initialPlantId={triageInitialPlantId}
+        onNavigateToStore={onNavigateToStore}
       />
 
     </section>

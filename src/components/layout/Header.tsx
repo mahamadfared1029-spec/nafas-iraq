@@ -22,9 +22,12 @@ import {
   PlayCircle,
   Search,
   HelpCircle,
-  GraduationCap
+  GraduationCap,
+  ShoppingBag,
+  ShoppingCart
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
+import { usePlantStoreCart } from '@/lib/store/plantStoreService';
 import { Role, UserProfile } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
 import { NafasLogo } from '../brand/NafasLogo';
@@ -53,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab
 }) => {
   const { language, t, passport } = useNafas();
+  const { summary: cartSummary, openCheckoutDrawer } = usePlantStoreCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState<UserProfile | null>(null);
 
@@ -110,6 +114,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'planting', label: t.plantingNav, icon: Sprout },
     { id: 'atlas', label: t.atlasNav, icon: BookOpen },
     { id: 'clinic', label: t.clinicNav, icon: HeartHandshake },
+    { id: 'store', label: 'متجر النباتات', icon: ShoppingBag },
     { id: 'workshops', label: 'الورشات والشهادات', icon: GraduationCap },
     { id: 'orchid-3d', label: 'أوركيد 3D', icon: Sparkles },
   ];
@@ -198,6 +203,22 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="hidden md:inline">المساعدة</span>
               </button>
             )}
+
+            {/* Plant Store Cart Button */}
+            <button
+              type="button"
+              onClick={() => openCheckoutDrawer('checkout')}
+              className="relative p-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors"
+              title="سلة متجر النباتات"
+              aria-label="سلة متجر النباتات"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              {cartSummary.totalItemsCount > 0 && (
+                <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-700 text-white text-[10px] font-mono font-black flex items-center justify-center">
+                  {cartSummary.totalItemsCount}
+                </span>
+              )}
+            </button>
 
             {/* Command Center for Super Admin & Staff */}
             {authUser && (authUser.role === 'super_admin' || authUser.role === 'moderator' || authUser.role === 'admin') && onOpenCommandCenter && (
@@ -303,6 +324,19 @@ export const Header: React.FC<HeaderProps> = ({
                 <HelpCircle className="w-4 h-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => openCheckoutDrawer('checkout')}
+              className="relative p-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors"
+              aria-label="سلة متجر النباتات"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              {cartSummary.totalItemsCount > 0 && (
+                <span className="absolute -top-1.5 -left-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-700 text-white text-[9px] font-mono font-black flex items-center justify-center">
+                  {cartSummary.totalItemsCount}
+                </span>
+              )}
+            </button>
             {/* Quick Auth / Status Pill on Mobile */}
             {authUser ? (
               <button

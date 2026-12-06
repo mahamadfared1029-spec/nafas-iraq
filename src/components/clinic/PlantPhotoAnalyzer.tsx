@@ -20,6 +20,7 @@ import {
   Stethoscope,
   X,
 } from 'lucide-react';
+import { PharmacyTreatmentStrip } from '@/components/store/PharmacyTreatmentStrip';
 
 export interface PlantAiDiagnosis {
   plantNameAr: string;
@@ -35,9 +36,13 @@ export interface PlantAiDiagnosis {
 
 interface PlantPhotoAnalyzerProps {
   onFallbackToTriage?: () => void;
+  onNavigateToStore?: () => void;
 }
 
-export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallbackToTriage }) => {
+export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
+  onFallbackToTriage,
+  onNavigateToStore,
+}) => {
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [imageBase64, setImageBase64] = useState<string>('');
   const [mimeType, setMimeType] = useState<string>('image/jpeg');
@@ -411,6 +416,14 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({ onFallba
                 <span className="font-black text-nafas-silt block">نصائح الرعاية والوقاية في العراق:</span>
                 <p className="text-nafas-neutral-slate leading-relaxed">{diagnosis.preventionTipsAr}</p>
               </div>
+
+              <PharmacyTreatmentStrip
+                diagnosisTitle={diagnosis.diseaseOrPestAr}
+                diagnosisSummary={diagnosis.plantNameAr}
+                treatmentText={`${diagnosis.organicTreatmentAr} ${diagnosis.preventionTipsAr}`}
+                symptomsText={diagnosis.symptomsAr}
+                onNavigateToStore={onNavigateToStore}
+              />
             </div>
           )}
         </div>

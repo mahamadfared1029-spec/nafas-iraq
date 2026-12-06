@@ -27,7 +27,8 @@ import {
   Loader2,
   AlertCircle,
   GraduationCap,
-  Trees
+  Trees,
+  ShoppingBag
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
 import { nafasAuth } from '@/lib/auth/authService';
@@ -35,6 +36,7 @@ import { nafasReports } from '@/lib/reports/reportService';
 import { communityTreesService, CommunityTree, COMMUNITY_TREE_TYPES } from '@/lib/communityTreesService';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { WorkshopsAdminTab } from './WorkshopsAdminTab';
+import { StoreAdminTab } from './StoreAdminTab';
 import { 
   EnvironmentalReport, 
   ReportStatus, 
@@ -52,7 +54,7 @@ interface FounderCommandCenterProps {
 
 export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterProps) {
   const { refreshLiveData } = useNafas();
-  const [activeTab, setActiveTab] = useState<'reports' | 'forest' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
+  const [activeTab, setActiveTab] = useState<'reports' | 'store' | 'forest' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   
   // Data states
@@ -442,6 +444,18 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
           >
             <Trees className="w-3.5 h-3.5" />
             <span>غابة نَفَس ({communityTrees.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('store')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'store'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-emerald-800 hover:bg-white/60'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>المتجر والطلبات</span>
           </button>
 
           {currentUser?.role === 'super_admin' && (
@@ -1144,6 +1158,8 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
         )}
 
         {activeTab === 'workshops' && <WorkshopsAdminTab />}
+
+        {activeTab === 'store' && <StoreAdminTab />}
 
         {activeTab === 'forest' && (
           <div className="flex-1 overflow-y-auto p-6 space-y-4">

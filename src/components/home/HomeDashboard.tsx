@@ -27,7 +27,8 @@ import {
   PlayCircle,
   Box,
   Lock,
-  Droplets
+  Droplets,
+  ShoppingBag
 } from 'lucide-react';
 
 interface HomeDashboardProps {
@@ -123,6 +124,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       icon: HeartHandshake,
       badge: 'فحص وإسعاف 1.0',
       color: 'text-purple-800 bg-purple-500/10 border-purple-500/20'
+    },
+    {
+      id: 'store',
+      title: 'متجر النباتات',
+      description: 'نباتات، تربة بتموز، وأسمدة بالتعاون مع المشاتل والتوصيل لباب البيت',
+      icon: ShoppingBag,
+      badge: 'توصيل للمحافظات',
+      color: 'text-emerald-800 bg-emerald-500/10 border-emerald-500/25'
     },
     {
       id: 'workshops',

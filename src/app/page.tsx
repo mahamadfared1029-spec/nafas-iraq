@@ -26,6 +26,8 @@ import { NafasAssistantWidget } from '@/components/support/NafasAssistantWidget'
 import { ProfileModal } from '@/components/profile/ProfileModal';
 import { WorkshopsHub } from '@/components/workshops/WorkshopsHub';
 import { CertificateVerifyView } from '@/components/workshops/CertificateVerifyView';
+import { PlantStoreView } from '@/components/store/PlantStoreView';
+import { StoreCheckoutDrawer } from '@/components/store/StoreCheckoutDrawer';
 import { EnvironmentalReport, IssuedCertificate } from '@/types';
 import { getBasePath, getAssetUrl } from '@/lib/basePath';
 import { nafasAuth } from '@/lib/auth/authService';
@@ -41,7 +43,8 @@ import {
   Sparkles,
   ShieldCheck,
   Droplets,
-  GraduationCap
+  GraduationCap,
+  ShoppingBag
 } from 'lucide-react';
 
 const VALID_VIEWS = [
@@ -56,6 +59,7 @@ const VALID_VIEWS = [
   'atlas', 
   'river-journey',
   'clinic', 
+  'store',
   'orchid-3d',
   'admin'
 ];
@@ -66,6 +70,7 @@ function parseViewFromHash(hashOverride?: string): string {
   const cleanFull = rawHash.replace(/^#\/?/, '').trim();
   const baseView = cleanFull.split('?')[0].trim();
   if (baseView === 'map3d') return 'map-3d';
+  if (baseView === 'shop') return 'store';
   if (baseView === 'orchid' || baseView === 'clinic-3d' || baseView === 'orchid-3d') return 'orchid-3d';
   return VALID_VIEWS.includes(baseView) && baseView !== 'home' ? baseView : 'home';
 }
@@ -239,6 +244,11 @@ export default function HomePage() {
       title: 'صيدلية نَفَس النباتية',
       subtitle: 'دليل تشخيص آفات النباتات وعلاجات بيئية مستدامة خالية من الكيماويات الضارة',
       icon: HeartHandshake
+    },
+    store: {
+      title: 'متجر نَفَس للنباتات والعناية الزراعية',
+      subtitle: 'نباتات ومستلزمات وتربة وأسمدة بالتعاون المباشر مع المشاتل المحلية وخدمة التوصيل',
+      icon: ShoppingBag
     },
     'map-3d': {
       title: 'مجسم تضاريس العراق ثلاثي الأبعاد (3D WebGL)',
@@ -461,7 +471,14 @@ export default function HomePage() {
               {/* 6. Plant Clinic View */}
               {currentView === 'clinic' && (
                 <div className="max-w-5xl mx-auto px-4">
-                  <PlantClinic />
+                  <PlantClinic onNavigateToStore={() => navigateTo('store')} />
+                </div>
+              )}
+
+              {/* 6b. Plant & Care E-Commerce Store */}
+              {currentView === 'store' && (
+                <div className="max-w-6xl mx-auto px-4">
+                  <PlantStoreView />
                 </div>
               )}
 
@@ -615,6 +632,8 @@ export default function HomePage() {
         isOpen={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
       />
+
+      <StoreCheckoutDrawer onNavigateToStore={() => navigateTo('store')} />
 
       <NafasAssistantWidget
         onSelectView={(viewId) => navigateTo(viewId)}

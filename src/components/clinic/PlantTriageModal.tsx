@@ -15,6 +15,7 @@ import {
 import { botanicalData, getPlantHazard } from '@/lib/plantSearch';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { PharmacyTreatmentStrip } from '@/components/store/PharmacyTreatmentStrip';
 import { 
   X, 
   AlertTriangle, 
@@ -43,13 +44,15 @@ interface PlantTriageModalProps {
   onClose: () => void;
   initialPlantId?: string;
   onOpenHelpCenter?: () => void;
+  onNavigateToStore?: () => void;
 }
 
 export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
   isOpen,
   onClose,
   initialPlantId,
-  onOpenHelpCenter
+  onOpenHelpCenter,
+  onNavigateToStore,
 }) => {
   // Navigation State
   const [pathway, setPathway] = useState<TriagePathway>(null);
@@ -964,6 +967,25 @@ export const PlantTriageModal: React.FC<PlantTriageModalProps> = ({
                   ))}
                 </div>
               )}
+
+              {/* INLINE TREATMENT STORE BRIDGE (Pathway 2 Plant Health Only) */}
+              <PharmacyTreatmentStrip
+                diagnosisTitle={matchResults.candidates
+                  .map((c) => c.problem.problem_ar || (c.problem as any).name)
+                  .join(' ')}
+                treatmentText={[
+                  ...matchResults.candidates.flatMap((c) => c.nextSteps || []),
+                  ...(matchResults.safeRemediesSummary || []),
+                ].join(' ')}
+                onNavigateToStore={() => {
+                  handleClose();
+                  if (onNavigateToStore) {
+                    onNavigateToStore();
+                  } else if (typeof window !== 'undefined') {
+                    window.location.hash = '#store';
+                  }
+                }}
+              />
 
               {/* STRICT BAN ON CHEMICAL RECIPES */}
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1.5">
