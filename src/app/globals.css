@@ -212,12 +212,206 @@ body {
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 
+/* ============================================================================
+   10 Niche Animation Hacks ("خياطة نَفَس الشاملة")
+   ============================================================================ */
+
+/* Hack 5: Smooth height:auto transitions on modern CSS engines */
+:root {
+  interpolate-size: allow-keywords;
+}
+
+/* Hack 1: Dialogs & modals scale from 0.97 (never 0) */
+@keyframes nafasDialogEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.97) translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.nafas-dialog-enter {
+  animation: nafasDialogEnter 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* Hack 2: Tactile press feedback across interactive buttons */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  transition: transform 140ms ease-out;
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+
+/* Hack 3: Shake on error */
+@keyframes nafasShakeError {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  40% {
+    transform: translate3d(6px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.nafas-shake-error {
+  animation: nafasShakeError 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Hack 4: Directional RTL slides */
+@keyframes nafasSlideRtlForward {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nafasSlideRtlBack {
+  0% {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nafas-slide-rtl-next {
+  animation: nafasSlideRtlForward 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nafas-slide-rtl-prev {
+  animation: nafasSlideRtlBack 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Hack 5: Smooth height:auto accordion grid wrapper */
+.nafas-accordion-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0.25;
+  transition: grid-template-rows 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease;
+}
+
+.nafas-accordion-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.nafas-accordion-inner {
+  overflow: hidden;
+}
+
+/* Hack 6: GPU transform-only drawers & floating toasts */
+@keyframes nafasDrawerEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nafas-drawer-panel {
+  will-change: transform;
+  animation: nafasDrawerEnter 260ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+@keyframes nafasToastFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nafas-toast-float {
+  will-change: transform;
+  animation: nafasToastFloat 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Hack 7: Instant top-level view/theme switch transition suppression */
+.nafas-instant-switch,
+.nafas-instant-switch *,
+.nafas-instant-switch *::before,
+.nafas-instant-switch *::after {
+  transition: none !important;
+}
+
+/* Hack 8: Tooltip hover skip-delay */
+.nafas-tooltip-bubble {
+  transition: opacity 150ms ease, transform 150ms ease;
+  transition-delay: 450ms;
+}
+
+.nafas-tooltip-bubble[data-warm="true"] {
+  transition-delay: 0ms;
+}
+
+/* Hack 9: Velocity-aware spring physics for sheets & certificate modals */
+@keyframes nafasSheetSpring {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.nafas-spring-sheet {
+  will-change: transform;
+  animation: nafasSheetSpring 320ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+/* Hack 10: Carousel strip overscroll containment */
+.nafas-carousel-strip {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.nafas-carousel-strip::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nafas-dust-particle,
   .nafas-stele-rise,
   .nafas-cinematic-exit,
   .nafas-shake,
-  .nafas-interactive {
+  .nafas-interactive,
+  .nafas-dialog-enter,
+  .nafas-shake-error,
+  .nafas-slide-rtl-next,
+  .nafas-slide-rtl-prev,
+  .nafas-drawer-panel,
+  .nafas-toast-float,
+  .nafas-spring-sheet,
+  .nafas-accordion-grid {
     animation: none !important;
     transition: none !important;
   }

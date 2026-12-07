@@ -1,5 +1,6 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase/client';
 import { isSafeName, sanitizeAndTrim } from './security/inputSanitizer';
+import { assertClientRateLimit, nafasCache } from './perf/scalableClient';
 
 export type CommunityTreeType = 'palm' | 'sidr' | 'oak' | 'orange';
 const VALID_TREE_TYPES: readonly CommunityTreeType[] = ['palm', 'sidr', 'oak', 'orange'];
@@ -139,26 +140,35 @@ export const communityTreesService = {
       return local;
     }
 
-    try {
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase
-        .from('community_trees')
-        .select('id, user_id, author_name, governorate_id, lat, lng, tree_type, message, is_admin, created_at, updated_at')
-        .order('created_at', { ascending: true })
-        .limit(1000);
+    const remoteTrees = await nafasCache.staleWhileRevalidate(
+      'trees:public',
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          const { data, error } = await supabase
+            .from('community_trees')
+            .select('id, user_id, author_name, governorate_id, lat, lng, tree_type, message, is_admin, created_at, updated_at')
+            .order('created_at', { ascending: true })
+            .limit(1000);
 
-      if (error || !data) {
-        return local;
-      }
+          if (error || !data) {
+            return null;
+          }
+          return data.map(mapSupabaseRow);
+        } catch {
+          return null;
+        }
+      },
+      { ttlMs: 30_000, staleMs: 120_000 }
+    );
 
-      const remoteTrees = data.map(mapSupabaseRow);
-      // Merge any unsynced local trees so the user never loses their local tree
-      const remoteByUser = new Set(remoteTrees.map((t) => t.userId));
-      const merged = [...remoteTrees, ...local.filter((t) => !remoteByUser.has(t.userId))];
-      return merged;
-    } catch {
+    if (!remoteTrees) {
       return local;
     }
+
+    // Merge any unsynced local trees so the user never loses their local tree
+    const remoteByUser = new Set(remoteTrees.map((t) => t.userId));
+    return [...remoteTrees, ...local.filter((t) => !remoteByUser.has(t.userId))];
   },
 
   async upsertTree(input: UpsertCommunityTreeInput): Promise<{ tree: CommunityTree; source: 'supabase' | 'local' }> {
@@ -202,6 +212,8 @@ export const communityTreesService = {
         throw new Error(error?.message || 'تعذر حفظ الشجرة في قاعدة البيانات. يرجى المحاولة مجدداً.');
       }
 
+      assertClientRateLimit('trees:mutate', 10, 60_000);
+      nafasCache.invalidate('trees:');
       const tree = mapSupabaseRow(data);
       return { tree, source: 'supabase' };
     }
@@ -259,6 +271,7 @@ export const communityTreesService = {
         }
         throw new Error(msg || 'تعذر حذف الشجرة من قاعدة البيانات.');
       }
+      nafasCache.invalidate('trees:');
     }
 
     const remaining = readLocalTrees().filter((t) => t.id !== treeId);

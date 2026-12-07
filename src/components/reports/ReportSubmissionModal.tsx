@@ -7,6 +7,7 @@ import { PollutionCategory, SeverityLevel } from '@/types';
 import { nafasReports } from '@/lib/reports/reportService';
 import { IMAGE_ACCEPT_ATTR, validateAndSanitizeImage } from '@/lib/security/imageUploadValidator';
 import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 import { 
   X, 
   MapPin, 
@@ -73,6 +74,8 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
   const [submittedTracking, setSubmittedTracking] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const { shakeClassName: formShakeClass, shakeKey: formShakeKey } = useErrorShake(formError);
+  const stepSlideClass = useDirectionalSlide(step);
 
   // Reset or initialize state cleanly whenever the modal opens or initialCoords change
   useEffect(() => {
@@ -430,7 +433,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-nafas-silt/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
       <div 
-        className="relative bg-nafas-ivory w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-nafas-reed/15 overflow-hidden animate-in fade-in zoom-in-95 text-right font-arabic my-auto"
+        className="nafas-dialog-enter relative bg-nafas-ivory w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-[#6B463B]/20 overflow-hidden text-right font-arabic my-auto"
         role="dialog"
         aria-modal="true"
       >
@@ -453,7 +456,7 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <div key={step} className={`p-4 sm:p-6 space-y-4 sm:space-y-5 ${stepSlideClass}`}>
           {step === 3 ? (
             /* Step 3: Success Screen */
             <div className="space-y-6 text-center py-4">
@@ -868,7 +871,10 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
               )}
 
               {formError && (
-                <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-bold nafas-shake">
+                <div
+                  key={formShakeKey}
+                  className={`p-3 rounded-xl bg-red-50 border border-red-300 text-red-700 text-xs font-bold ${formShakeClass}`}
+                >
                   {formError}
                 </div>
               )}

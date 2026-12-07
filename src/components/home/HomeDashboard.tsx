@@ -497,23 +497,26 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       {/* =========================================================================
           C2. RIVER JOURNEY SCROLLYTELLING SHOWCASE BANNER
           ========================================================================= */}
-      <section className="rounded-3xl bg-gradient-to-l from-[#0B2538] via-[#134E4A] to-[#0A192F] text-white p-5 sm:p-7 border border-sky-400/30 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="space-y-1.5 text-right">
-          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-sky-500/20 border border-sky-300/40 text-sky-200 text-[11px] font-bold">
-            <Droplets className="w-3.5 h-3.5 text-sky-300" />
+      <section className="rounded-3xl bg-[#222238] text-[#F7F1E7] p-5 sm:p-7 border border-[#62467D]/45 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden">
+        <div className="absolute -left-10 -bottom-10 opacity-10 pointer-events-none">
+          <OrchidMotif className="w-44 h-44 text-[#B797D0]" />
+        </div>
+        <div className="space-y-1.5 text-right relative z-10">
+          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#62467D]/30 border border-[#B797D0]/40 text-[#E5D7F4] text-[11px] font-bold">
+            <Droplets className="w-3.5 h-3.5 text-[#B797D0]" />
             <span>تجربة تفاعلية سينمائية • 6 محطات</span>
           </div>
           <h3 className="text-lg sm:text-2xl font-black text-white">
             رحلة قطرة ماء — من زاخو إلى الفاو
           </h3>
-          <p className="text-xs sm:text-sm text-white/80 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#F7F1E7]/85 max-w-2xl leading-relaxed">
             تتبّع مسار دجلة والفرات عبر 1,850 كم من المنبع الجبلي إلى المصب، واستكشف عدسة الزمن لكل محطة بين التاريخ والتحدي والأمل.
           </p>
         </div>
 
         <button
           onClick={() => onNavigate('river-journey')}
-          className="shrink-0 px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 transition-colors shadow-md focus:outline-none focus:ring-2 focus:ring-sky-300"
+          className="relative z-10 shrink-0 px-5 py-3 rounded-2xl bg-[#C66F50] hover:bg-[#b56042] text-white font-black text-xs sm:text-sm flex items-center gap-2 transition-colors shadow-md focus:outline-none focus:ring-2 focus:ring-[#B797D0]"
         >
           <Droplets className="w-4 h-4" />
           <span>شاهد رحلة قطرة ماء</span>
@@ -599,7 +602,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       {/* =========================================================================
           E. MONTHLY PLANTING RECOMMENDATION ("نبتة هذا الشهر" - Lower on Home Screen)
           ========================================================================= */}
-      <section className="bg-nafas-ivory rounded-3xl p-5 sm:p-6 border border-nafas-reed/30 shadow-sm relative overflow-hidden">
+      <section className="bg-[#F7F1E7] rounded-3xl p-5 sm:p-6 border border-[#6B463B]/15 shadow-sm relative overflow-hidden">
         {/* Orchid Motif Accent */}
         <div className="absolute left-4 top-4 hidden sm:block">
           <OrchidMotif variant="badge" size="sm" />
@@ -607,14 +610,21 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
         <div className="flex flex-col md:flex-row items-center gap-5">
           
-          {/* Plant Visual */}
-          <div className="w-full md:w-44 h-40 rounded-2xl overflow-hidden border border-nafas-reed/40 shadow-sm shrink-0 relative bg-emerald-950/10">
-            <img 
-              src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=600&q=80" 
-              alt={plantOfTheMonth.speciesNameAr} 
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute top-2 right-2 bg-emerald-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
+          {/* Bespoke Mesopotamian Botanical Emblem Visual */}
+          <div className="w-full md:w-44 h-40 rounded-2xl overflow-hidden border border-[#6B463B]/20 shadow-sm shrink-0 relative bg-white flex flex-col items-center justify-center p-3">
+            <svg
+              viewBox="0 0 120 120"
+              className="w-24 h-24 text-[#2E6F40]"
+              aria-hidden="true"
+            >
+              <circle cx="60" cy="60" r="50" fill="#F7F1E7" stroke="#6B463B" strokeOpacity="0.22" strokeWidth="1.5" />
+              <path d="M60 92 V42" stroke="#6B463B" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M60 66 C43 63, 35 49, 39 38 C51 41, 59 53, 60 66 Z" fill="#2E6F40" fillOpacity="0.88" />
+              <path d="M60 58 C77 54, 85 41, 81 30 C69 33, 61 45, 60 58 Z" fill="#2E6F40" fillOpacity="0.72" />
+              <path d="M60 44 C52 29, 55 18, 60 15 C65 18, 68 29, 60 44 Z" fill="#62467D" fillOpacity="0.85" />
+              <path d="M36 92 C48 86, 72 86, 84 92" stroke="#C66F50" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+            </svg>
+            <div className="absolute top-2 right-2 bg-[#2E6F40] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-md shadow-sm">
               نبتة الشهر الموصى بها
             </div>
           </div>

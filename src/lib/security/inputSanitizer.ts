@@ -96,3 +96,48 @@ export function isValidHexColor(color: string | null | undefined): boolean {
   if (!color || typeof color !== 'string') return false;
   return HEX_COLOR_RE.test(color.trim());
 }
+
+// Prompt-injection / LLM delimiter stripping for Botanical Pharmacy user notes
+const PLANT_PROMPT_DELIMITERS_RE = /(<\|[^>]*\|>|\[\[|\]\]|```|###|<\/?system[^>]*>|<\/?assistant[^>]*>|<\/?developer[^>]*>|<\/?instruction[^>]*>|<\/?user_observation[^>]*>)/gi;
+const PLANT_PROMPT_INJECTION_EN_RE = /(?:\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?)|disregard\s+(?:all\s+)?(?:previous|prior|system)|system\s*prompt|you\s+are\s+now|act\s+as|reveal\s+(?:your\s+)?(?:system|instructions?|prompt|api\s*key))\b|\b(?:system|assistant|developer)\s*:)/gi;
+const PLANT_PROMPT_INJECTION_AR_RE = /(تجاهل\s+(كل\s+|جميع\s+)?(التعليمات|الأوامر|القواعد)|اكشف\s+(التعليمات|المفتاح|الأوامر)|أنت\s+الآن\s+مطور|تجاوز\s+قواعد\s+الأمان)/g;
+
+export function sanitizePlantPromptNotes(raw: unknown, maxLength = 300): string {
+  if (typeof raw !== 'string') return '';
+  const stripped = stripControlChars(raw, false)
+    .replace(PLANT_PROMPT_DELIMITERS_RE, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(PLANT_PROMPT_INJECTION_EN_RE, ' ')
+    .replace(PLANT_PROMPT_INJECTION_AR_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (maxLength > 0 && stripped.length > maxLength) {
+    return stripped.slice(0, maxLength).trim();
+  }
+  return stripped;
+}
+
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|svg\+xml)(?:;charset=utf-8|;utf-8)?(?:;base64)?,[a-zA-Z0-9+/=%.,_-]+$/i;
+
+export function isSafeImageSrc(src: unknown): boolean {
+  if (typeof src !== 'string') return false;
+  const trimmed = stripControlChars(src, false).trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:')) {
+    if (trimmed.length > 2_500_000) return false;
+    return SAFE_DATA_IMAGE_RE.test(trimmed);
+  }
+  if (trimmed.length > 2048) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return !/[\s"'<>`]/.test(trimmed);
+  }
+  if (trimmed.startsWith('blob:')) {
+    return trimmed.length > 5 && !/[\s"'<>`]/.test(trimmed);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

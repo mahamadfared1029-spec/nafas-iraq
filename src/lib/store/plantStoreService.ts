@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { sanitizeAndTrim } from '@/lib/security/inputSanitizer';
+import { assertClientRateLimit, nafasCache } from '@/lib/perf/scalableClient';
+import { enqueueBackgroundTask } from '@/lib/perf/backgroundQueue';
 import {
   getSafeImageExtension,
   MAX_IMAGE_UPLOAD_BYTES,
@@ -786,35 +788,46 @@ export const plantStoreService = {
       return base;
     }
 
-    try {
-      const supabase = getSupabaseClient();
-      let query = supabase
-        .from('store_products')
-        .select(
-          'id, slug, name_ar, subtitle_ar, category, description_ar, usage_instructions_ar, nursery_name, price_amount, price_label, image_url, treatment_tags, is_featured, in_stock, sort_order, created_at, updated_at'
-        )
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true });
+    const products = await nafasCache.staleWhileRevalidate(
+      `store:products:${includeOutOfStock ? 'all' : 'instock'}`,
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          let query = supabase
+            .from('store_products')
+            .select(
+              'id, slug, name_ar, subtitle_ar, category, description_ar, usage_instructions_ar, nursery_name, price_amount, price_label, image_url, treatment_tags, is_featured, in_stock, sort_order, created_at, updated_at'
+            )
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true });
 
-      if (!includeOutOfStock) {
-        query = query.eq('in_stock', true);
-      }
+          if (typeof (query as any)?.limit === 'function') {
+            query = (query as any).limit(200);
+          }
 
-      const { data, error } = await query;
-      if (error || !data) {
-        return includeOutOfStock
-          ? STARTER_STORE_PRODUCTS
-          : STARTER_STORE_PRODUCTS.filter((p) => p.inStock);
-      }
+          if (!includeOutOfStock && typeof (query as any)?.eq === 'function') {
+            query = (query as any).eq('in_stock', true);
+          }
 
-      const products = data.map(mapProductRow);
-      syncCartProducts(products);
-      return products;
-    } catch {
-      return includeOutOfStock
-        ? STARTER_STORE_PRODUCTS
-        : STARTER_STORE_PRODUCTS.filter((p) => p.inStock);
-    }
+          const { data, error } = await query;
+          if (error || !data) {
+            return includeOutOfStock
+              ? STARTER_STORE_PRODUCTS
+              : STARTER_STORE_PRODUCTS.filter((p) => p.inStock);
+          }
+
+          return data.map(mapProductRow);
+        } catch {
+          return includeOutOfStock
+            ? STARTER_STORE_PRODUCTS
+            : STARTER_STORE_PRODUCTS.filter((p) => p.inStock);
+        }
+      },
+      { ttlMs: 30_000, staleMs: 120_000 }
+    );
+
+    syncCartProducts(products);
+    return products;
   },
 
   async submitOrder(input: StoreOrderInput): Promise<{ orderCode: string; order: StoreOrderRecord }> {
@@ -846,6 +859,12 @@ export const plantStoreService = {
     }));
 
     if (isSupabaseConfigured()) {
+      assertClientRateLimit(
+        'store:submit-order',
+        6,
+        60_000,
+        'تم إرسال عدة طلبات خلال وقت قصير. يرجى الانتظار قليلاً قبل إرسال طلب جديد.'
+      );
       const supabase = getSupabaseClient();
       const { data, error } = await supabase.rpc('rpc_create_store_order', {
         p_customer_name: cleanName,
@@ -1009,6 +1028,7 @@ export const plantStoreService = {
       throw new Error(msg || 'تعذر حفظ المنتج في قاعدة البيانات.');
     }
 
+    nafasCache.invalidate('store:products:');
     return mapProductRow(data);
   },
 
@@ -1027,6 +1047,7 @@ export const plantStoreService = {
       }
       throw new Error(msg || 'تعذر حذف المنتج.');
     }
+    nafasCache.invalidate('store:products:');
   },
 
   async uploadProductImageAsAdmin(file: File, slugOrId: string): Promise<string> {
@@ -1034,7 +1055,10 @@ export const plantStoreService = {
       throw new Error('رفع صور المنتجات يتطلب ربط Supabase السحابي.');
     }
 
-    const { file: compressedFile, extension, mimeType } = await compressProductImageForStore(file);
+    const { file: compressedFile, extension, mimeType } = await enqueueBackgroundTask(
+      async () => compressProductImageForStore(file),
+      { id: `compress-store-${Date.now()}`, priority: 2, maxRetries: 0 }
+    );
     const safeSlug =
       (slugOrId || 'product')
         .toLowerCase()

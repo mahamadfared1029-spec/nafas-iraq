@@ -28,6 +28,7 @@ import { getSupabaseUrl } from '@/lib/supabase/client';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { NafasLogo } from '../brand/NafasLogo';
 import { isSafeName, sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 
 export type AuthModalMode = 
   | 'login' 
@@ -108,6 +109,9 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const [googleAvailable, setGoogleAvailable] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const { shakeClassName, shakeKey } = useErrorShake(error);
+  const modeIndex = ['login', 'register', 'forgot', 'reset-password', 'mfa-challenge', 'mfa-enroll'].indexOf(mode);
+  const slideClassName = useDirectionalSlide(modeIndex >= 0 ? modeIndex : 0);
 
   // Check if Google Provider is configured and operational on Supabase
   useEffect(() => {
@@ -359,9 +363,9 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#222238]/70 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#222238]/70 backdrop-blur-sm">
       <div 
-        className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#E5DCCD] overflow-hidden max-h-[92vh] flex flex-col"
+        className="nafas-dialog-enter relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#6B463B]/20 overflow-hidden max-h-[92vh] flex flex-col"
         dir="rtl"
       >
         {/* Header Ribbon */}
@@ -394,7 +398,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto flex-1">
+        <div key={mode} className={`p-6 overflow-y-auto flex-1 ${slideClassName}`}>
           {/* Guest Action Prompt Notice (if provided) */}
           {notice && (
             <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed shadow-sm">
@@ -404,7 +408,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
           )}
 
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs text-red-700 nafas-shake">
+            <div key={shakeKey} className={`mb-4 p-3 bg-red-50 border border-red-300 rounded-xl flex items-start gap-2.5 text-xs text-red-700 ${shakeClassName}`}>
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
               <span>{error}</span>
             </div>

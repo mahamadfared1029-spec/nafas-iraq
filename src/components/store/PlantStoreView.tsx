@@ -27,6 +27,7 @@ import {
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { StoreProductVisual } from './StoreProductVisual';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
+import { useRubberBandScroll } from '@/lib/ui/motionHacks';
 
 export const PlantStoreView: React.FC = () => {
   const [products, setProducts] = useState<StoreProduct[]>(STARTER_STORE_PRODUCTS);
@@ -34,7 +35,9 @@ export const PlantStoreView: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<'all' | StoreProductCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [detailProduct, setDetailProduct] = useState<StoreProduct | null>(null);
+  const [careExpanded, setCareExpanded] = useState(true);
   const [addedToastId, setAddedToastId] = useState<string | null>(null);
+  const { containerRef: catStripRef, stripStyle: catStripStyle } = useRubberBandScroll<HTMLElement>();
 
   const {
     items,
@@ -174,8 +177,12 @@ export const PlantStoreView: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. Category Tabs & Filter Bar */}
-      <section className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* 2. Category Tabs & Filter Bar (with Rubber-Band Edge Physics) */}
+      <section
+        ref={catStripRef}
+        style={catStripStyle}
+        className="nafas-carousel-strip flex items-center gap-2 overflow-x-auto pb-1"
+      >
         {(['all', 'plants', 'fertilizers', 'soil_care', 'tools'] as const).map((catKey) => {
           const meta = STORE_CATEGORY_META[catKey];
           const isActive = activeCategory === catKey;
@@ -431,7 +438,7 @@ export const PlantStoreView: React.FC = () => {
           onClick={() => setDetailProduct(null)}
         >
           <div
-            className="bg-white rounded-3xl max-w-xl w-full border border-[#6B463B]/20 shadow-2xl overflow-hidden my-auto text-right"
+            className="nafas-spring-sheet bg-white rounded-3xl max-w-xl w-full border border-[#6B463B]/20 shadow-2xl overflow-hidden my-auto text-right"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative h-60 sm:h-72">
@@ -482,14 +489,28 @@ export const PlantStoreView: React.FC = () => {
               )}
 
               {detailProduct.usageInstructionsAr && (
-                <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-1 text-xs">
-                  <div className="font-black text-emerald-900 flex items-center gap-1.5">
-                    <Info className="w-4 h-4 text-emerald-700" />
-                    <span>طريقة الاستخدام والعناية:</span>
+                <div className="rounded-2xl bg-[#F7F1E7] border border-[#6B463B]/20 overflow-hidden text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setCareExpanded((prev) => !prev)}
+                    aria-expanded={careExpanded}
+                    className="w-full p-3.5 flex items-center justify-between font-black text-[#222238] hover:bg-white/60 transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Info className="w-4 h-4 text-[#2E6F40]" />
+                      <span>طريقة الاستخدام والعناية:</span>
+                    </span>
+                    <span className="text-[11px] font-bold text-[#62467D]">
+                      {careExpanded ? 'إخفاء' : 'عرض'}
+                    </span>
+                  </button>
+                  <div className="nafas-accordion-grid" data-open={careExpanded ? 'true' : 'false'}>
+                    <div className="nafas-accordion-inner">
+                      <p className="px-3.5 pb-3.5 text-[#222238]/85 leading-relaxed">
+                        {detailProduct.usageInstructionsAr}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-emerald-950 leading-relaxed">
-                    {detailProduct.usageInstructionsAr}
-                  </p>
                 </div>
               )}
 

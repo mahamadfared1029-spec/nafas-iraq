@@ -17,6 +17,7 @@ import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { User, Session } from '@supabase/supabase-js';
 import { isSafeName, isSafeHttpUrl, isValidPhone, sanitizeAndTrim, sanitizePhone } from '../security/inputSanitizer';
 import { validateImageFileSync, validateImageMagicBytes } from '../security/imageUploadValidator';
+import { enqueueBackgroundTask } from '../perf/backgroundQueue';
 
 export interface AuthUser extends Omit<UserProfile, 'avatarUrl'> {
   avatarUrl?: string | null;
@@ -436,7 +437,10 @@ class NafasAuthService {
       throw new Error(magicCheck.error || 'محتوى الملف لا يطابق صورة صالحة.');
     }
 
-    const { blob, contentType, ext } = await this.resizeAvatarToSquareBlob(file, 320, 0.85);
+    const { blob, contentType, ext } = await enqueueBackgroundTask(
+      async () => this.resizeAvatarToSquareBlob(file, 320, 0.85),
+      { id: `resize-avatar-${user.id}`, priority: 2, maxRetries: 0 }
+    );
     if (blob.size > 2 * 1024 * 1024) {
       throw new Error('حجم الصورة بعد الضغط يتجاوز الحد الأقصى المسموح به (2 ميجابايت).');
     }

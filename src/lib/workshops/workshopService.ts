@@ -1,6 +1,7 @@
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { getBasePath } from '@/lib/basePath';
 import { sanitizeAndTrim } from '@/lib/security/inputSanitizer';
+import { assertClientRateLimit, nafasCache } from '@/lib/perf/scalableClient';
 import {
   getSafeImageExtension,
   validateImageFileSync,
@@ -129,18 +130,27 @@ class NafasWorkshopService {
 
   public async listPublicWorkshops(): Promise<WorkshopRecord[]> {
     if (!isSupabaseConfigured()) return [];
-    try {
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase
-        .from('workshops')
-        .select('*')
-        .eq('is_active', true)
-        .order('workshop_date', { ascending: false });
-      if (error || !data) return [];
-      return data.map(mapWorkshopRow);
-    } catch {
-      return [];
-    }
+    return nafasCache.staleWhileRevalidate(
+      'workshops:public',
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          const baseQuery = supabase
+            .from('workshops')
+            .select('*')
+            .eq('is_active', true)
+            .order('workshop_date', { ascending: false });
+          const { data, error } = await (typeof (baseQuery as any)?.limit === 'function'
+            ? (baseQuery as any).limit(100)
+            : baseQuery);
+          if (error || !data) return [];
+          return data.map(mapWorkshopRow);
+        } catch {
+          return [];
+        }
+      },
+      { ttlMs: 30_000, staleMs: 120_000 }
+    );
   }
 
   public async listAllWorkshopsForStaff(): Promise<WorkshopRecord[]> {
@@ -214,6 +224,7 @@ class NafasWorkshopService {
     if (error || !data) {
       throw new Error(`فشل حفظ الورشة: ${error?.message || 'Unknown error'}`);
     }
+    nafasCache.invalidate('workshops:');
     return mapWorkshopRow(data);
   }
 
@@ -288,6 +299,13 @@ class NafasWorkshopService {
       throw new Error('يرجى تسجيل الدخول بحسابك أولاً لإصدار الشهادة.');
     }
 
+    assertClientRateLimit(
+      'workshop:claim',
+      5,
+      60_000,
+      'تم إرسال عدة محاولات لاستلام الشهادة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.'
+    );
+
     const supabase = getSupabaseClient();
     const { data, error } = await supabase.rpc('rpc_claim_workshop_certificate', {
       p_workshop_id: workshopId,
@@ -304,6 +322,7 @@ class NafasWorkshopService {
       throw new Error(res?.message || 'كود الحضور غير صحيح أو منتهي الصلاحية.');
     }
 
+    nafasCache.invalidate('workshops:my-certs');
     return {
       alreadyIssued: Boolean(res.already_issued),
       certificate: mapCertificateRow(res.certificate),
@@ -314,18 +333,27 @@ class NafasWorkshopService {
     if (!isSupabaseConfigured() || !nafasAuth.isAuthenticated()) return [];
     const user = nafasAuth.getCurrentUser();
     if (!user) return [];
-    try {
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase
-        .from('workshop_certificates')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-      if (error || !data) return [];
-      return data.map(mapCertificateRow);
-    } catch {
-      return [];
-    }
+    return nafasCache.staleWhileRevalidate(
+      `workshops:my-certs:${user.id}`,
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          const baseQuery = supabase
+            .from('workshop_certificates')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false });
+          const { data, error } = await (typeof (baseQuery as any)?.limit === 'function'
+            ? (baseQuery as any).limit(100)
+            : baseQuery);
+          if (error || !data) return [];
+          return data.map(mapCertificateRow);
+        } catch {
+          return [];
+        }
+      },
+      { ttlMs: 20_000, staleMs: 90_000 }
+    );
   }
 
   public async listWorkshopCertificatesForStaff(workshopId?: string): Promise<WorkshopCertificate[]> {
@@ -358,6 +386,7 @@ class NafasWorkshopService {
     if (error) {
       throw new Error(error.message || 'تعذّر إلغاء الشهادة.');
     }
+    nafasCache.invalidate('workshops:');
   }
 
   public async verifyCertificateByCode(verificationCode: string): Promise<WorkshopVerificationResult> {

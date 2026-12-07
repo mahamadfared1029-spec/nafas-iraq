@@ -6,9 +6,11 @@ import { IssuedCertificate, UserRegistration } from '@/types';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import { nafasCampaigns } from '@/lib/campaigns/campaignService';
 import { nafasAuth, AuthUser } from '@/lib/auth/authService';
+import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
 import { nafasWorkshops } from '@/lib/workshops/workshopService';
 import { WorkshopCertificate } from '@/types/workshops';
 import { WorkshopCertificateCard } from '@/components/workshops/WorkshopCertificateCard';
+import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 import { 
   UserCircle, 
   Award, 
@@ -61,6 +63,9 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccessToast, setProfileSuccessToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { shakeClassName: profileShakeClass, shakeKey: profileShakeKey } = useErrorShake(profileError);
+  const tabIdx = activeTab === 'overview' ? 0 : activeTab === 'registered' ? 1 : 2;
+  const tabSlideClass = useDirectionalSlide(tabIdx);
 
   useEffect(() => {
     setAuthUser(nafasAuth.getCurrentUser());
@@ -223,14 +228,14 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   const displayCertificates = liveCertificates.length > 0 ? liveCertificates : passport.certificates;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-nafas-silt/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#222238]/75 backdrop-blur-sm flex items-center justify-center p-4">
       <div 
-        className="relative bg-nafas-ivory w-full max-w-3xl rounded-3xl shadow-2xl border border-nafas-reed/20 overflow-hidden animate-in fade-in zoom-in-95 text-right font-arabic"
+        className="nafas-dialog-enter relative bg-[#F7F1E7] w-full max-w-3xl rounded-3xl shadow-2xl border border-[#6B463B]/20 overflow-hidden text-right font-arabic"
         role="dialog"
         aria-modal="true"
       >
         {/* Header */}
-        <div className="bg-nafas-silt text-nafas-limestone px-6 py-4 flex items-center justify-between border-b border-white/10">
+        <div className="bg-[#222238] text-[#F7F1E7] px-6 py-4 flex items-center justify-between border-b border-[#C66F50]/30">
           <button
             onClick={onClose}
             className="p-1 rounded-full hover:bg-white/10 text-white transition-colors"
@@ -290,7 +295,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-6 sm:p-8 space-y-6 max-h-[80vh] overflow-y-auto text-xs">
+        <div key={activeTab} className={`p-6 sm:p-8 space-y-6 max-h-[80vh] overflow-y-auto text-xs ${tabSlideClass}`}>
           
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
@@ -298,7 +303,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
               {profileSuccessToast && (
                 <div
                   role="status"
-                  className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-3 shadow-sm animate-in fade-in"
+                  className="nafas-toast-float p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-3 shadow-sm"
                 >
                   <div className="flex items-center gap-2 font-bold text-xs">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -333,7 +338,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                           authUser ? 'cursor-pointer' : 'cursor-default'
                         }`}
                       >
-                        {authUser?.avatarUrl ? (
+                        {authUser?.avatarUrl && isSafeImageSrc(authUser.avatarUrl) ? (
                           <img
                             src={authUser.avatarUrl}
                             alt={displayName}
@@ -651,7 +656,10 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
 
             <form onSubmit={handleSaveProfile} className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto text-xs">
               {profileError && (
-                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-2 font-bold">
+                <div
+                  key={profileShakeKey}
+                  className={`p-3 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-center gap-2 font-bold ${profileShakeClass}`}
+                >
                   <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
                   <span>{profileError}</span>
                 </div>
@@ -659,9 +667,11 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
 
               {/* Avatar Upload / Preview / Remove */}
               {(() => {
-                const effectiveAvatar = avatarRemoved
+                const candidateAvatar = avatarRemoved
                   ? null
                   : avatarPreviewUrl || authUser.avatarUrl || null;
+                const effectiveAvatar =
+                  candidateAvatar && isSafeImageSrc(candidateAvatar) ? candidateAvatar : null;
                 const initialChar = (editFullName || authUser.fullName || 'ن').trim().charAt(0) || 'ن';
 
                 return (

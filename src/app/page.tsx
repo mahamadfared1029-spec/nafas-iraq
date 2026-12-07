@@ -31,6 +31,7 @@ import { StoreCheckoutDrawer } from '@/components/store/StoreCheckoutDrawer';
 import { EnvironmentalReport, IssuedCertificate } from '@/types';
 import { getBasePath, getAssetUrl } from '@/lib/basePath';
 import { nafasAuth } from '@/lib/auth/authService';
+import { withInstantViewSwitch } from '@/lib/ui/motionHacks';
 import { 
   ArrowRight, 
   MapPin, 
@@ -180,7 +181,9 @@ export default function HomePage() {
       const parsed = new URLSearchParams(effectiveQuery.replace(/^\?/, '')).get('code') || '';
       setVerifyCode(parsed.toUpperCase());
     }
-    setCurrentView(target);
+    withInstantViewSwitch(() => {
+      setCurrentView(target);
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       const base = getBasePath();

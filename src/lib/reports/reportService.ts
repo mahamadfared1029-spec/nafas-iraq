@@ -22,6 +22,7 @@ import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 import { nafasAuth } from '../auth/authService';
 import { stripImageMetadata } from '../media/imageSanitizer';
 import { sanitizeAndTrim } from '../security/inputSanitizer';
+import { assertClientRateLimit, nafasCache } from '../perf/scalableClient';
 import {
   getSafeImageExtension,
   MAX_IMAGE_UPLOAD_BYTES,
@@ -186,6 +187,12 @@ export class NafasReportService {
 
     const supabase = getSupabaseClient();
     const currentUser = nafasAuth.getCurrentUser();
+    assertClientRateLimit(
+      'reports:submit',
+      10,
+      60_000,
+      'تم إرسال عدة بلاغات متتالية. يرجى الانتظار دقيقة قبل إرسال بلاغ جديد.'
+    );
     const now = new Date().toISOString();
 
     // 3. Handle Photographic Evidence Upload to Isolated User Namespace
@@ -242,6 +249,7 @@ export class NafasReportService {
     }
 
     // 5. Read canonical tracking number directly from PostgreSQL inserted record
+    nafasCache.invalidate('reports:');
     const canonicalTrackingNumber = insertedReport.tracking_number;
 
     // Generate short-lived on-demand preview URL for immediate in-memory return
@@ -333,6 +341,7 @@ export class NafasReportService {
     if (rpcError || !updatedReport) {
       throw new Error(`فشل تحديث حالة البلاغ في قاعدة البيانات: ${rpcError?.message || 'Update failed'}`);
     }
+    nafasCache.invalidate('reports:');
 
     const reportObj: EnvironmentalReport = {
       id: updatedReport.id,
@@ -371,72 +380,84 @@ export class NafasReportService {
   public async getPublicReports(): Promise<EnvironmentalReport[]> {
     if (!this.isConfigured()) return [];
 
-    try {
-      const supabase = getSupabaseClient();
-      
-      // Query the citizen-privacy projection view
-      const { data, error } = await supabase
-        .from('public_reports')
-        .select('*')
-        .order('created_at', { ascending: false });
+    return nafasCache.staleWhileRevalidate(
+      'reports:public',
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          
+          // Query the citizen-privacy projection view
+          const basePublicQuery = supabase
+            .from('public_reports')
+            .select('*')
+            .order('created_at', { ascending: false });
+          const { data, error } = await (typeof (basePublicQuery as any)?.limit === 'function'
+            ? (basePublicQuery as any).limit(500)
+            : basePublicQuery);
 
-      if (error || !data) {
-        // Safe fallback projection if view not yet created on direct table
-        const { data: fallbackData, error: fbError } = await supabase
-          .from('reports')
-          .select('id, tracking_number, title, description, category, severity, status, governorate_id, neighborhood, lat, lng, location_source, created_at, updated_at, is_hazardous, is_archived')
-          .in('status', ['verified', 'in_progress', 'pending_verification', 'resolved'])
-          .eq('is_archived', false)
-          .order('created_at', { ascending: false });
+          if (error || !data) {
+            // Safe fallback projection if view not yet created on direct table
+            const baseFallbackQuery = supabase
+              .from('reports')
+              .select('id, tracking_number, title, description, category, severity, status, governorate_id, neighborhood, lat, lng, location_source, created_at, updated_at, is_hazardous, is_archived')
+              .in('status', ['verified', 'in_progress', 'pending_verification', 'resolved'])
+              .eq('is_archived', false)
+              .order('created_at', { ascending: false });
+            const { data: fallbackData, error: fbError } = await (typeof (baseFallbackQuery as any)?.limit === 'function'
+              ? (baseFallbackQuery as any).limit(500)
+              : baseFallbackQuery);
 
-        if (fbError || !fallbackData) return [];
-        return fallbackData.map(r => ({
-          id: r.id,
-          trackingNumber: r.tracking_number,
-          title: r.title,
-          description: r.description,
-          category: r.category,
-          severity: r.severity,
-          governorateId: r.governorate_id,
-          neighborhood: r.neighborhood,
-          lat: Number(r.lat),
-          lng: Number(r.lng),
-          imageBeforeUrl: '', // Protected: generated on-demand for authorized users
-          status: r.status,
-          createdAt: r.created_at,
-          updatedAt: r.updated_at,
-          reportedBy: 'مواطن عراقي (محمي)',
-          isAnonymous: true,
-          isHazardous: r.is_hazardous,
-          isArchived: r.is_archived,
-          auditLogs: []
-        }));
-      }
+            if (fbError || !fallbackData) return [];
+            return fallbackData.map((r: any) => ({
+              id: r.id,
+              trackingNumber: r.tracking_number,
+              title: r.title,
+              description: r.description,
+              category: r.category,
+              severity: r.severity,
+              governorateId: r.governorate_id,
+              neighborhood: r.neighborhood,
+              lat: Number(r.lat),
+              lng: Number(r.lng),
+              imageBeforeUrl: '', // Protected: generated on-demand for authorized users
+              status: r.status,
+              createdAt: r.created_at,
+              updatedAt: r.updated_at,
+              reportedBy: 'مواطن عراقي (محمي)',
+              isAnonymous: true,
+              isHazardous: r.is_hazardous,
+              isArchived: r.is_archived,
+              auditLogs: []
+            }));
+          }
 
-      return data.map(r => ({
-        id: r.id,
-        trackingNumber: r.tracking_number,
-        title: r.title,
-        description: r.description,
-        category: r.category,
-        severity: r.severity,
-        governorateId: r.governorate_id,
-        neighborhood: r.neighborhood,
-        lat: Number(r.approximate_lat || r.lat),
-        lng: Number(r.approximate_lng || r.lng),
-        imageBeforeUrl: '', // Protected
-        status: r.status,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-        reportedBy: 'مواطن عراقي (محمي)',
-        isAnonymous: true,
-        isHazardous: r.is_hazardous,
-        isArchived: false,
-        auditLogs: []
-      }));
-    } catch (_) {
-      return [];
-    }
+          return data.map((r: any) => ({
+            id: r.id,
+            trackingNumber: r.tracking_number,
+            title: r.title,
+            description: r.description,
+            category: r.category,
+            severity: r.severity,
+            governorateId: r.governorate_id,
+            neighborhood: r.neighborhood,
+            lat: Number(r.approximate_lat || r.lat),
+            lng: Number(r.approximate_lng || r.lng),
+            imageBeforeUrl: '', // Protected
+            status: r.status,
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+            reportedBy: 'مواطن عراقي (محمي)',
+            isAnonymous: true,
+            isHazardous: r.is_hazardous,
+            isArchived: false,
+            auditLogs: []
+          }));
+        } catch (_) {
+          return [];
+        }
+      },
+      { ttlMs: 25_000, staleMs: 120_000 }
+    );
   }
 
   /**
@@ -606,6 +627,7 @@ export class NafasReportService {
       .select();
 
     const count = data ? data.length : 0;
+    nafasCache.invalidate('reports:');
     return {
       clearedCount: count,
       messageAr: `تمت أرشفة ${count} من البلاغات التجريبية بأمان.`

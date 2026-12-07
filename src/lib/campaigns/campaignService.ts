@@ -11,6 +11,7 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase/client';
 import { nafasAuth } from '../auth/authService';
 import { sanitizeAndTrim } from '../security/inputSanitizer';
+import { nafasCache } from '../perf/scalableClient';
 import { VolunteerCampaign, UserRegistration, IssuedCertificate, CampaignType, CampaignStatus } from '@/types';
 import { INITIAL_CAMPAIGNS, IRAQ_GOVERNORATES } from '../constants';
 
@@ -53,39 +54,49 @@ class CampaignService {
       return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
     }
 
-    try {
-      const supabase = getSupabaseClient();
-      let query = supabase
-        .from('campaigns')
-        .select('*')
-        .order('campaign_date', { ascending: true });
+    const cacheKey = `campaigns:list:${options?.governorateId || 'all'}:${options?.campaignType || 'all'}:${options?.status || 'all'}`;
+    return nafasCache.staleWhileRevalidate(
+      cacheKey,
+      async () => {
+        try {
+          const supabase = getSupabaseClient();
+          let query = supabase
+            .from('campaigns')
+            .select('*')
+            .order('campaign_date', { ascending: true });
+          if (typeof (query as any)?.limit === 'function') {
+            query = (query as any).limit(200);
+          }
 
-      if (options?.governorateId && options.governorateId !== 'all') {
-        query = query.eq('governorate_id', options.governorateId);
-      }
+          if (options?.governorateId && options.governorateId !== 'all') {
+            query = query.eq('governorate_id', options.governorateId);
+          }
 
-      if (options?.campaignType && options.campaignType !== 'all') {
-        query = query.eq('campaign_type', options.campaignType);
-      }
+          if (options?.campaignType && options.campaignType !== 'all') {
+            query = query.eq('campaign_type', options.campaignType);
+          }
 
-      if (options?.status && options.status !== 'all') {
-        query = query.eq('status', options.status);
-      } else {
-        // Exclude draft unless owned by current user
-        query = query.neq('status', 'draft');
-      }
+          if (options?.status && options.status !== 'all') {
+            query = query.eq('status', options.status);
+          } else {
+            // Exclude draft unless owned by current user
+            query = query.neq('status', 'draft');
+          }
 
-      const { data, error } = await query;
+          const { data, error } = await query;
 
-      if (error || !data || data.length === 0) {
-        return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
-      }
+          if (error || !data || data.length === 0) {
+            return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
+          }
 
-      return data.map(this.mapDbToCampaign);
-    } catch (err) {
-      console.warn('Fallback to static campaigns:', err);
-      return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
-    }
+          return data.map(this.mapDbToCampaign);
+        } catch (err) {
+          console.warn('Fallback to static campaigns:', err);
+          return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
+        }
+      },
+      { ttlMs: 30_000, staleMs: 120_000 }
+    );
   }
 
   /**
@@ -173,6 +184,7 @@ class CampaignService {
       throw new Error(`فشل إنشاء الحملة: ${error.message}`);
     }
 
+    nafasCache.invalidate('campaigns:');
     return {
       success: true,
       campaignId: data.id,
@@ -203,6 +215,7 @@ class CampaignService {
       throw new Error(error.message || 'تعذر إتمام التسجيل في الحملة.');
     }
 
+    nafasCache.invalidate('campaigns:');
     return {
       success: data?.success ?? true,
       message: data?.message || 'تم تسجيلك بنجاح في الحملة التطوعية!',
@@ -231,6 +244,7 @@ class CampaignService {
       throw new Error(error.message || 'فشل إلغاء التسجيل.');
     }
 
+    nafasCache.invalidate('campaigns:');
     return {
       success: true,
       message: data?.message || 'تم إلغاء التسجيل بنجاح.'

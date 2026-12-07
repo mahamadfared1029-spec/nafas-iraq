@@ -128,7 +128,10 @@ function sanitizeUserObservation(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
-    .replace(/<\/?user_observation>/gi, '')
+    .replace(/(<\|[^>]*\|>|\[\[|\]\]|```|###|<\/?system[^>]*>|<\/?assistant[^>]*>|<\/?developer[^>]*>|<\/?instruction[^>]*>|<\/?user_observation[^>]*>)/gi, ' ')
+    .replace(/(?:\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?)|disregard\s+(?:all\s+)?(?:previous|prior|system)|system\s*prompt|you\s+are\s+now|act\s+as|reveal\s+(?:your\s+)?(?:system|instructions?|prompt|api\s*key))\b|\b(?:system|assistant|developer)\s*:)/gi, ' ')
+    .replace(/(تجاهل\s+(كل\s+|جميع\s+)?(التعليمات|الأوامر|القواعد)|اكشف\s+(التعليمات|المفتاح|الأوامر)|أنت\s+الآن\s+مطور|تجاوز\s+قواعد\s+الأمان)/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
     .replace(/[<>`]/g, '')
     .replace(/\s+/g, ' ')
     .trim()

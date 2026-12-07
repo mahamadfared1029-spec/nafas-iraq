@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
 import { usePlantStoreCart } from '@/lib/store/plantStoreService';
+import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
+import { useTooltipSkipDelay } from '@/lib/ui/motionHacks';
 import { Role, UserProfile } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
 import { NafasLogo } from '../brand/NafasLogo';
@@ -59,6 +61,9 @@ export const Header: React.FC<HeaderProps> = ({
   const { summary: cartSummary, openCheckoutDrawer } = usePlantStoreCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState<UserProfile | null>(null);
+  const searchTooltip = useTooltipSkipDelay();
+  const helpTooltip = useTooltipSkipDelay();
+  const cartTooltip = useTooltipSkipDelay();
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
@@ -89,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const renderUserAvatar = (user: UserProfile) => {
     const initial = user.fullName?.trim().charAt(0) || 'ن';
-    if (user.avatarUrl) {
+    if (user.avatarUrl && isSafeImageSrc(user.avatarUrl)) {
       return (
         <img
           src={user.avatarUrl}
@@ -181,44 +186,74 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden sm:flex items-center gap-2">
             {/* Search Sections Button */}
             {onOpenSearchModal && (
-              <button
-                onClick={onOpenSearchModal}
-                className="p-2 rounded-xl border border-nafas-reed/35 bg-nafas-ivory hover:bg-nafas-misty/40 text-nafas-silt transition-colors"
-                title="بحث عن الأقسام"
-                aria-label="بحث عن الأقسام"
-              >
-                <Search className="w-4 h-4 text-nafas-blue" />
-              </button>
+              <div className="relative" {...searchTooltip.triggerProps}>
+                <button
+                  onClick={onOpenSearchModal}
+                  className="p-2 rounded-xl border border-[#6B463B]/20 bg-[#F7F1E7] hover:bg-white text-[#222238] transition-colors"
+                  aria-label="بحث عن الأقسام"
+                >
+                  <Search className="w-4 h-4 text-[#62467D]" />
+                </button>
+                <span
+                  role="tooltip"
+                  data-warm={searchTooltip.isWarm ? 'true' : 'false'}
+                  className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
+                    searchTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                  }`}
+                >
+                  بحث عن الأقسام
+                </span>
+              </div>
             )}
 
             {/* Help Center Button */}
             {onOpenHelpModal && (
-              <button
-                onClick={onOpenHelpModal}
-                className="px-2.5 py-2 rounded-xl border border-nafas-reed/35 bg-nafas-ivory hover:bg-nafas-misty/40 text-nafas-silt text-xs font-bold flex items-center gap-1 transition-colors"
-                title="مركز المساعدة والدعم"
-                aria-label="مركز المساعدة والدعم"
-              >
-                <HelpCircle className="w-4 h-4 text-nafas-blue" />
-                <span className="hidden md:inline">المساعدة</span>
-              </button>
+              <div className="relative" {...helpTooltip.triggerProps}>
+                <button
+                  onClick={onOpenHelpModal}
+                  className="px-2.5 py-2 rounded-xl border border-[#6B463B]/20 bg-[#F7F1E7] hover:bg-white text-[#222238] text-xs font-bold flex items-center gap-1 transition-colors"
+                  aria-label="مركز المساعدة والدعم"
+                >
+                  <HelpCircle className="w-4 h-4 text-[#62467D]" />
+                  <span className="hidden md:inline">المساعدة</span>
+                </button>
+                <span
+                  role="tooltip"
+                  data-warm={helpTooltip.isWarm ? 'true' : 'false'}
+                  className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
+                    helpTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                  }`}
+                >
+                  مركز المساعدة والدعم
+                </span>
+              </div>
             )}
 
             {/* Plant Store Cart Button */}
-            <button
-              type="button"
-              onClick={() => openCheckoutDrawer('checkout')}
-              className="relative p-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors"
-              title="سلة متجر النباتات"
-              aria-label="سلة متجر النباتات"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              {cartSummary.totalItemsCount > 0 && (
-                <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-700 text-white text-[10px] font-mono font-black flex items-center justify-center">
-                  {cartSummary.totalItemsCount}
-                </span>
-              )}
-            </button>
+            <div className="relative" {...cartTooltip.triggerProps}>
+              <button
+                type="button"
+                onClick={() => openCheckoutDrawer('checkout')}
+                className="relative p-2 rounded-xl border border-[#2E6F40]/30 bg-[#F7F1E7] hover:bg-emerald-50 text-[#2E6F40] transition-colors"
+                aria-label="سلة متجر النباتات"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                {cartSummary.totalItemsCount > 0 && (
+                  <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-700 text-white text-[10px] font-mono font-black flex items-center justify-center">
+                    {cartSummary.totalItemsCount}
+                  </span>
+                )}
+              </button>
+              <span
+                role="tooltip"
+                data-warm={cartTooltip.isWarm ? 'true' : 'false'}
+                className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
+                  cartTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                }`}
+              >
+                سلة متجر النباتات
+              </span>
+            </div>
 
             {/* Command Center for Super Admin & Staff */}
             {authUser && (authUser.role === 'super_admin' || authUser.role === 'moderator' || authUser.role === 'admin') && onOpenCommandCenter && (
@@ -374,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-nafas-reed/30 bg-nafas-sand px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top-2">
+        <div className="lg:hidden border-t border-[#6B463B]/15 bg-[#F7F1E7] px-4 pt-3 pb-6 space-y-3 nafas-drawer-panel">
           
           {/* Authenticated Mobile User Card (PART 5) */}
           {authUser ? (

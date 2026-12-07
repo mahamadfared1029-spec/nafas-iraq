@@ -16,6 +16,7 @@ import {
 import { nafasAuth } from '@/lib/auth/authService';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
 import { isSafeName, sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { useErrorShake } from '@/lib/ui/motionHacks';
 
 interface HelpCenterModalProps {
   isOpen: boolean;
@@ -60,6 +61,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
   const [sentSuccess, setSentSuccess] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const { shakeClassName: errorShakeClass, shakeKey: errorShakeKey } = useErrorShake(sendError);
 
   useEffect(() => {
     if (isOpen) {
@@ -138,7 +140,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-nafas-silt/70 backdrop-blur-sm flex items-center justify-center p-4">
       <div
-        className="relative bg-nafas-ivory w-full max-w-2xl rounded-3xl shadow-2xl border border-nafas-reed/30 overflow-hidden animate-in fade-in zoom-in-95 text-right font-arabic"
+        className="nafas-dialog-enter relative bg-nafas-ivory w-full max-w-2xl rounded-3xl shadow-2xl border border-[#6B463B]/20 overflow-hidden text-right font-arabic"
         role="dialog"
         aria-modal="true"
         aria-labelledby="help-center-title"
@@ -181,20 +183,26 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
                     <button
                       type="button"
                       onClick={() => setOpenFaqIdx(isExpanded ? null : idx)}
+                      aria-expanded={isExpanded}
                       className="w-full px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-bold text-nafas-silt hover:bg-nafas-sand/30 transition-colors"
                     >
                       <span>{item.q}</span>
                       <ChevronDown
-                        className={`w-4 h-4 text-nafas-blue transition-transform shrink-0 ${
+                        className={`w-4 h-4 text-nafas-blue transition-transform duration-200 shrink-0 ${
                           isExpanded ? 'rotate-180' : ''
                         }`}
                       />
                     </button>
-                    {isExpanded && (
-                      <div className="px-4 pb-3 text-xs text-stone-600 leading-relaxed border-t border-nafas-reed/15 pt-2.5">
-                        {item.a}
+                    <div
+                      className="nafas-accordion-grid"
+                      data-open={isExpanded ? 'true' : 'false'}
+                    >
+                      <div className="nafas-accordion-inner">
+                        <div className="px-4 pb-3 text-xs text-stone-600 leading-relaxed border-t border-nafas-reed/15 pt-2.5">
+                          {item.a}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
@@ -235,7 +243,10 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3">
                 {sendError && (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2">
+                  <div
+                    key={errorShakeKey}
+                    className={`p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2 ${errorShakeClass}`}
+                  >
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <span>{sendError}</span>
                   </div>

@@ -12,6 +12,8 @@ import {
 import { NafasLogo } from '@/components/brand/NafasLogo';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
 import { TrainerSignatureSvg } from './TrainerSignatures';
+import { enqueueBackgroundTask } from '@/lib/perf/backgroundQueue';
+import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
 
 interface WorkshopCertificateCardProps {
   certificate: WorkshopCertificate | null;
@@ -122,7 +124,10 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
   const firstInstructor = instructors[0] || DEFAULT_WORKSHOP_INSTRUCTORS[0];
   const secondInstructor = instructors[1] || DEFAULT_WORKSHOP_INSTRUCTORS[1];
 
-  const isCanvaMode = certificate.templateMode === 'canva' && Boolean(certificate.templateImageUrl);
+  const safeTemplateUrl = isSafeImageSrc(certificate.templateImageUrl)
+    ? certificate.templateImageUrl
+    : undefined;
+  const isCanvaMode = certificate.templateMode === 'canva' && Boolean(safeTemplateUrl);
   const layout = {
     participantName: {
       ...DEFAULT_CANVA_TEMPLATE_LAYOUT.participantName,
@@ -157,23 +162,25 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
   const handleDownloadPng = async () => {
     setDownloading(true);
     try {
-      const W = 2000;
-      const H = 1414;
-      const canvas = document.createElement('canvas');
-      canvas.width = W;
-      canvas.height = H;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      await enqueueBackgroundTask(
+        async () => {
+          const W = 2000;
+          const H = 1414;
+          const canvas = document.createElement('canvas');
+          canvas.width = W;
+          canvas.height = H;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
 
-      const qrImg = qrDataUrl ? await loadImage(qrDataUrl).catch(() => null) : null;
+          const qrImg = qrDataUrl ? await loadImage(qrDataUrl).catch(() => null) : null;
 
-      if (isCanvaMode && certificate.templateImageUrl) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, W, H);
-        const bgImg = await loadImage(certificate.templateImageUrl, true).catch(() => null);
-        if (bgImg) {
-          ctx.drawImage(bgImg, 0, 0, W, H);
-        }
+          if (isCanvaMode && safeTemplateUrl) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, W, H);
+            const bgImg = await loadImage(safeTemplateUrl, true).catch(() => null);
+            if (bgImg) {
+              ctx.drawImage(bgImg, 0, 0, W, H);
+            }
 
         const scaleX = W / 1000;
         ctx.textAlign = 'center';
@@ -381,11 +388,14 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
         }
       }
 
-      const dataUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.download = `NAFAS-Certificate-${certificate.verificationCode}.png`;
-      link.href = dataUrl;
-      link.click();
+          const dataUrl = canvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          link.download = `NAFAS-Certificate-${certificate.verificationCode}.png`;
+          link.href = dataUrl;
+          link.click();
+        },
+        { id: `cert-png-${certificate.verificationCode}`, priority: 3, maxRetries: 0 }
+      );
     } finally {
       setDownloading(false);
     }
@@ -397,7 +407,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-[#B797D0]/40 overflow-hidden my-auto">
+      <div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-[#B797D0]/40 overflow-hidden my-auto nafas-spring-sheet">
         {/* Top Action Bar (hidden during print) */}
         <div className="no-print bg-[#222238] text-[#F7F1E7] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -453,7 +463,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
               className="nafas-print-certificate-sheet relative w-full aspect-[297/210] rounded-xl overflow-hidden shadow-xl border border-[#6B463B]/30 bg-white select-none"
             >
               <img
-                src={certificate.templateImageUrl}
+                src={safeTemplateUrl}
                 alt="قالب الشهادة"
                 className="w-full h-full object-cover"
               />

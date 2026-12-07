@@ -18,6 +18,7 @@ import { PlantTriageModal } from '@/components/clinic/PlantTriageModal';
 import { PlantPhotoAnalyzer } from '@/components/clinic/PlantPhotoAnalyzer';
 import { PharmacyTreatmentStrip } from '@/components/store/PharmacyTreatmentStrip';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
+import { useDirectionalSlide, useRubberBandScroll } from '@/lib/ui/motionHacks';
 import { 
   HeartHandshake, 
   ShieldAlert, 
@@ -59,6 +60,9 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({
 
   // Active Tab: 'triage' | 'catalog' | 'problems' | 'calendar' | 'policies'
   const [activeTab, setActiveTab] = useState<'triage' | 'catalog' | 'problems' | 'calendar' | 'policies'>('catalog');
+  const clinicTabIndex = ['catalog', 'problems', 'calendar', 'triage', 'policies'].indexOf(activeTab);
+  const clinicTabSlideClass = useDirectionalSlide(clinicTabIndex >= 0 ? clinicTabIndex : 0);
+  const { containerRef: clinicTabsRef, stripStyle: clinicTabsStyle } = useRubberBandScroll<HTMLDivElement>();
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -259,11 +263,11 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({
                 onClick={() => setShow3dOrchid(!show3dOrchid)}
                 className={`px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 border shadow-sm ${
                   show3dOrchid
-                    ? 'bg-purple-900 text-white border-purple-950'
-                    : 'bg-purple-100/90 text-purple-900 border-purple-300 hover:bg-purple-200'
+                    ? 'bg-[#62467D] text-white border-[#62467D]'
+                    : 'bg-[#F7F1E7] text-[#62467D] border-[#62467D]/30 hover:bg-[#62467D]/10'
                 }`}
               >
-                <Sparkles className="w-4 h-4 text-purple-600" />
+                <Sparkles className={`w-4 h-4 ${show3dOrchid ? 'text-[#E5D7F4]' : 'text-[#62467D]'}`} />
                 <span>{show3dOrchid ? 'إخفاء الأوركيد 3D' : 'الأوركيد 3D'}</span>
               </button>
 
@@ -392,7 +396,11 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({
         )}
 
         {/* Navigation Tabs Bar */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-nafas-reed/20 pb-2">
+        <div
+          ref={clinicTabsRef}
+          style={clinicTabsStyle}
+          className="nafas-carousel-strip flex items-center gap-2 overflow-x-auto border-b border-nafas-reed/20 pb-2"
+        >
           {[
             { id: 'catalog', label: 'دليل النباتات', icon: Sprout, count: filteredPlants.length },
             { id: 'problems', label: 'مشاكل النباتات', icon: AlertTriangle, count: botanicalData.problems.length },
@@ -430,7 +438,7 @@ export const PlantClinic: React.FC<PlantClinicProps> = ({
         {/* TAB 1: PLANT CATALOG & MULTI-AXIS SEARCH                 */}
         {/* ======================================================== */}
         {activeTab === 'catalog' && (
-          <div className="space-y-6">
+          <div key="catalog" className={`space-y-6 ${clinicTabSlideClass}`}>
             
             {/* Search Box & Quick Controls */}
             <div className="bg-nafas-ivory p-6 rounded-3xl border border-nafas-reed/15 shadow-sm space-y-4">

@@ -3,6 +3,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { nafasAuth } from '@/lib/auth/authService';
+import { sanitizePlantPromptNotes } from '@/lib/security/inputSanitizer';
+import { useErrorShake } from '@/lib/ui/motionHacks';
 import {
   compressImageForAiAnalysis,
   IMAGE_ACCEPT_ATTR,
@@ -53,6 +55,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [remainingToday, setRemainingToday] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { shakeClassName: analyzerShakeClass, shakeKey: analyzerShakeKey } = useErrorShake(error);
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
@@ -130,7 +133,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
         body: JSON.stringify({
           imageBase64,
           mimeType,
-          notes: notes.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 300),
+          notes: sanitizePlantPromptNotes(notes, 300),
         }),
       });
 
@@ -158,19 +161,19 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
   };
 
   return (
-    <section className="bg-nafas-ivory rounded-3xl p-5 sm:p-7 border-2 border-emerald-500/25 shadow-md space-y-5 font-arabic text-right">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-nafas-reed/20 pb-4">
+    <section className="bg-[#F7F1E7] rounded-3xl p-5 sm:p-7 border border-[#6B463B]/20 shadow-sm space-y-5 font-arabic text-right">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#6B463B]/15 pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#2E6F40]/12 border border-[#2E6F40]/25 flex items-center justify-center text-[#2E6F40] shrink-0">
             <Camera className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-black text-nafas-silt">
+              <h2 className="text-base sm:text-lg font-black text-[#222238]">
                 تشخيص النبات بالصور (Gemini AI)
               </h2>
-              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-300 inline-flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-purple-700" />
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#62467D]/10 text-[#62467D] border border-[#62467D]/25 inline-flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-[#62467D]" />
                 <span>مدعوم بـ Gemini</span>
               </span>
               {remainingToday !== null && (
@@ -273,7 +276,10 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
           </button>
 
           {error && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2 nafas-shake">
+            <div
+              key={analyzerShakeKey}
+              className={`p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2 ${analyzerShakeClass}`}
+            >
               <div className="flex items-start gap-2 font-bold">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>{error}</span>

@@ -28,6 +28,7 @@ import {
   usePlantStoreCart,
 } from '@/lib/store/plantStoreService';
 import { StoreOrderRecord } from '@/types/store';
+import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 
 interface StoreCheckoutDrawerProps {
   onNavigateToStore?: () => void;
@@ -57,6 +58,8 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const { shakeClassName: submitShakeClass, shakeKey: submitShakeKey } = useErrorShake(submitError);
+  const tabSlideClass = useDirectionalSlide(drawerTab === 'checkout' ? 0 : 1);
   const [completedOrder, setCompletedOrder] = useState<StoreOrderRecord | null>(null);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
 
@@ -176,7 +179,7 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
       onClick={closeCheckoutDrawer}
     >
       <div
-        className="w-full max-w-xl bg-[#F7F1E7] h-full shadow-2xl border-r border-[#6B463B]/20 flex flex-col overflow-hidden"
+        className="nafas-drawer-panel nafas-spring-sheet w-full max-w-xl bg-[#F7F1E7] h-full shadow-2xl border-r border-[#6B463B]/20 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Drawer Header */}
@@ -236,7 +239,7 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div key={drawerTab} className={`flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 ${tabSlideClass}`}>
           {drawerTab === 'orders' ? (
             <div className="space-y-3">
               {ordersLoading ? (
@@ -428,7 +431,10 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
                 </div>
 
                 {submitError && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  <div
+                    key={submitShakeKey}
+                    className={`p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold ${submitShakeClass}`}
+                  >
                     {submitError}
                   </div>
                 )}

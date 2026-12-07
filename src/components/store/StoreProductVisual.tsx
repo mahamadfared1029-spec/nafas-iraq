@@ -5,6 +5,7 @@ import { Flower2, FlaskConical, Layers, Scissors, Sprout } from 'lucide-react';
 import { StoreProductCategory } from '@/types/store';
 import { NafasLogo } from '@/components/brand/NafasLogo';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
+import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
 
 interface StoreProductVisualProps {
   imageUrl: string | null;
@@ -38,7 +39,7 @@ export const StoreProductVisual: React.FC<StoreProductVisualProps> = ({
 }) => {
   const CategoryIcon = getCategoryIcon(category);
 
-  if (imageUrl) {
+  if (imageUrl && isSafeImageSrc(imageUrl)) {
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#F7F1E7] ${className}`}>
         <img

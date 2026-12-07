@@ -21,6 +21,8 @@ import { nafasWorkshops } from '@/lib/workshops/workshopService';
 import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { WorkshopCertificate, WorkshopRecord } from '@/types/workshops';
 import { WorkshopCertificateCard } from './WorkshopCertificateCard';
+import { useErrorShake } from '@/lib/ui/motionHacks';
+import { OrchidMotif } from '@/components/brand/OrchidMotif';
 
 interface WorkshopsHubProps {
   onRequireAuth: (
@@ -50,6 +52,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
 
   // Quick Verify State
   const [verifyInput, setVerifyInput] = useState('');
+  const { shakeClassName: claimShakeClass, shakeKey: claimShakeKey } = useErrorShake(claimError);
 
   const loadData = async () => {
     setLoading(true);
@@ -286,17 +289,20 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
 
         {/* Claim Certificate Form */}
         <div className="lg:col-span-5">
-          <div className="bg-nafas-ivory rounded-3xl p-5 sm:p-6 border-2 border-[#62467D]/25 shadow-md space-y-4">
-            <div className="flex items-center gap-2.5 border-b border-nafas-reed/15 pb-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#C66F50]/15 text-[#C66F50] flex items-center justify-center">
-                <Award className="w-5 h-5" />
+          <div className="bg-[#F7F1E7] rounded-3xl p-5 sm:p-6 border border-[#62467D]/25 shadow-sm relative overflow-hidden space-y-4">
+            <div className="flex items-center justify-between border-b border-[#6B463B]/15 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-[#C66F50]/15 text-[#C66F50] border border-[#C66F50]/25 flex items-center justify-center">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-[#222238]">استلام شهادتي</h3>
+                  <p className="text-[11px] text-[#6B463B]">
+                    أدخل كود الحضور السري المعلن أثناء الورشة لإصدار شهادتك فوراً
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-black text-nafas-silt">استلام شهادتي</h3>
-                <p className="text-[11px] text-nafas-neutral-slate">
-                  أدخل كود الحضور السري المعلن أثناء الورشة لإصدار شهادتك فوراً
-                </p>
-              </div>
+              <OrchidMotif variant="icon" size="sm" />
             </div>
 
             {!isAuthenticated ? (
@@ -376,7 +382,10 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                 </div>
 
                 {claimError && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2 nafas-shake">
+                  <div
+                    key={claimShakeKey}
+                    className={`p-3 rounded-xl bg-red-50 border border-red-300 text-red-700 text-xs font-bold flex items-start gap-2 ${claimShakeClass}`}
+                  >
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{claimError}</span>
                   </div>
