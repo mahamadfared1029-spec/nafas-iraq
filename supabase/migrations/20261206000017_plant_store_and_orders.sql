@@ -28,15 +28,15 @@ CREATE TABLE IF NOT EXISTS public.store_products (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_store_products_category_stock_sort
+CREATE INDEX IF NOT EXISTS idx_store_prod_cat
     ON public.store_products (category, in_stock, sort_order);
 
-CREATE INDEX IF NOT EXISTS idx_store_products_treatment_tags_gin
+CREATE INDEX IF NOT EXISTS idx_store_prod_tags
     ON public.store_products USING GIN (treatment_tags);
 
 ALTER TABLE public.store_products ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE FUNCTION public.trg_fn_store_products_updated_at()
+CREATE OR REPLACE FUNCTION public.trg_fn_store_prod_ts()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -48,39 +48,39 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_store_products_updated_at ON public.store_products;
-CREATE TRIGGER trg_store_products_updated_at
+DROP TRIGGER IF EXISTS trg_store_prod_ts ON public.store_products;
+CREATE TRIGGER trg_store_prod_ts
     BEFORE UPDATE ON public.store_products
     FOR EACH ROW
-    EXECUTE FUNCTION public.trg_fn_store_products_updated_at();
+    EXECUTE FUNCTION public.trg_fn_store_prod_ts();
 
 GRANT SELECT ON public.store_products TO anon, authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.store_products TO authenticated;
 
-DROP POLICY IF EXISTS "store_products_public_select" ON public.store_products;
-CREATE POLICY "store_products_public_select"
+DROP POLICY IF EXISTS "store-products-public-select" ON public.store_products;
+CREATE POLICY "store-products-public-select"
     ON public.store_products
     FOR SELECT
     TO anon, authenticated
     USING (TRUE);
 
-DROP POLICY IF EXISTS "store_products_staff_insert" ON public.store_products;
-CREATE POLICY "store_products_staff_insert"
+DROP POLICY IF EXISTS "store-products-staff-insert" ON public.store_products;
+CREATE POLICY "store-products-staff-insert"
     ON public.store_products
     FOR INSERT
     TO authenticated
     WITH CHECK (public.is_moderator_or_higher_aal2());
 
-DROP POLICY IF EXISTS "store_products_staff_update" ON public.store_products;
-CREATE POLICY "store_products_staff_update"
+DROP POLICY IF EXISTS "store-products-staff-update" ON public.store_products;
+CREATE POLICY "store-products-staff-update"
     ON public.store_products
     FOR UPDATE
     TO authenticated
     USING (public.is_moderator_or_higher_aal2())
     WITH CHECK (public.is_moderator_or_higher_aal2());
 
-DROP POLICY IF EXISTS "store_products_staff_delete" ON public.store_products;
-CREATE POLICY "store_products_staff_delete"
+DROP POLICY IF EXISTS "store-products-staff-delete" ON public.store_products;
+CREATE POLICY "store-products-staff-delete"
     ON public.store_products
     FOR DELETE
     TO authenticated
@@ -112,15 +112,15 @@ CREATE TABLE IF NOT EXISTS public.store_orders (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_store_orders_user_created
+CREATE INDEX IF NOT EXISTS idx_store_ord_user
     ON public.store_orders (user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_store_orders_status_created
+CREATE INDEX IF NOT EXISTS idx_store_ord_status
     ON public.store_orders (status, created_at DESC);
 
 ALTER TABLE public.store_orders ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE FUNCTION public.trg_fn_store_orders_updated_at()
+CREATE OR REPLACE FUNCTION public.trg_fn_store_ord_ts()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -133,18 +133,18 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_store_orders_updated_at ON public.store_orders;
-CREATE TRIGGER trg_store_orders_updated_at
+DROP TRIGGER IF EXISTS trg_store_ord_ts ON public.store_orders;
+CREATE TRIGGER trg_store_ord_ts
     BEFORE UPDATE ON public.store_orders
     FOR EACH ROW
-    EXECUTE FUNCTION public.trg_fn_store_orders_updated_at();
+    EXECUTE FUNCTION public.trg_fn_store_ord_ts();
 
 REVOKE ALL ON public.store_orders FROM PUBLIC, anon;
 REVOKE INSERT ON public.store_orders FROM authenticated;
 GRANT SELECT, UPDATE, DELETE ON public.store_orders TO authenticated;
 
-DROP POLICY IF EXISTS "store_orders_owner_or_staff_select" ON public.store_orders;
-CREATE POLICY "store_orders_owner_or_staff_select"
+DROP POLICY IF EXISTS "store-orders-owner-or-staff-select" ON public.store_orders;
+CREATE POLICY "store-orders-owner-or-staff-select"
     ON public.store_orders
     FOR SELECT
     TO authenticated
@@ -153,16 +153,16 @@ CREATE POLICY "store_orders_owner_or_staff_select"
         OR (auth.uid() IS NOT NULL AND user_id = auth.uid())
     );
 
-DROP POLICY IF EXISTS "store_orders_staff_update" ON public.store_orders;
-CREATE POLICY "store_orders_staff_update"
+DROP POLICY IF EXISTS "store-orders-staff-update" ON public.store_orders;
+CREATE POLICY "store-orders-staff-update"
     ON public.store_orders
     FOR UPDATE
     TO authenticated
     USING (public.is_moderator_or_higher_aal2())
     WITH CHECK (public.is_moderator_or_higher_aal2());
 
-DROP POLICY IF EXISTS "store_orders_staff_delete" ON public.store_orders;
-CREATE POLICY "store_orders_staff_delete"
+DROP POLICY IF EXISTS "store-orders-staff-delete" ON public.store_orders;
+CREATE POLICY "store-orders-staff-delete"
     ON public.store_orders
     FOR DELETE
     TO authenticated
@@ -185,15 +185,15 @@ ON CONFLICT (id) DO UPDATE SET
     file_size_limit = 3145728,
     allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']::text[];
 
-DROP POLICY IF EXISTS "store_product_images_public_read" ON storage.objects;
-CREATE POLICY "store_product_images_public_read"
+DROP POLICY IF EXISTS "store-product-images-public-read" ON storage.objects;
+CREATE POLICY "store-product-images-public-read"
     ON storage.objects
     FOR SELECT
     TO anon, authenticated
     USING (bucket_id = 'store-product-images');
 
-DROP POLICY IF EXISTS "store_product_images_staff_insert" ON storage.objects;
-CREATE POLICY "store_product_images_staff_insert"
+DROP POLICY IF EXISTS "store-product-images-staff-insert" ON storage.objects;
+CREATE POLICY "store-product-images-staff-insert"
     ON storage.objects
     FOR INSERT
     TO authenticated
@@ -204,8 +204,8 @@ CREATE POLICY "store_product_images_staff_insert"
         AND lower(name) !~ '\.(svg|svgz|html|htm|xhtml)(\?|$)'
     );
 
-DROP POLICY IF EXISTS "store_product_images_staff_update" ON storage.objects;
-CREATE POLICY "store_product_images_staff_update"
+DROP POLICY IF EXISTS "store-product-images-staff-update" ON storage.objects;
+CREATE POLICY "store-product-images-staff-update"
     ON storage.objects
     FOR UPDATE
     TO authenticated
@@ -220,8 +220,8 @@ CREATE POLICY "store_product_images_staff_update"
         AND lower(name) !~ '\.(svg|svgz|html|htm|xhtml)(\?|$)'
     );
 
-DROP POLICY IF EXISTS "store_product_images_staff_delete" ON storage.objects;
-CREATE POLICY "store_product_images_staff_delete"
+DROP POLICY IF EXISTS "store-product-images-staff-delete" ON storage.objects;
+CREATE POLICY "store-product-images-staff-delete"
     ON storage.objects
     FOR DELETE
     TO authenticated
