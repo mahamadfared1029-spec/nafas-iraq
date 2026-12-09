@@ -68,8 +68,9 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
 
   const formatted = (() => {
     const num = Number.isInteger(value) ? Math.round(displayValue) : displayValue;
+    const effectiveLocale = locale === 'ar-IQ' ? 'ar-IQ-u-nu-latn' : locale;
     try {
-      return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(num);
+      return new Intl.NumberFormat(effectiveLocale, { maximumFractionDigits: 1 }).format(num);
     } catch {
       return String(num);
     }
@@ -78,9 +79,10 @@ export const RollingNumber: React.FC<RollingNumberProps> = ({
   return (
     <motion.span
       key={Math.round(value)}
-      initial={prefersReduced ? false : { y: -3, opacity: 0.78 }}
+      initial={false}
       animate={{ y: 0, opacity: 1 }}
       transition={SPRING_SNAPPY}
+      suppressHydrationWarning
       className={`inline-block tabular-nums ${className}`}
     >
       {formatted}
@@ -222,11 +224,6 @@ export const MaskReveal: React.FC<{
   className?: string;
   delay?: number;
 }> = ({ children, className = '', delay = 0 }) => {
-  const prefersReduced = useReducedMotion();
-  if (prefersReduced) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
     <motion.div
       initial={{ clipPath: 'inset(0 0 18% 0 round 24px)', opacity: 0.4, y: 8 }}
@@ -247,11 +244,6 @@ export const StaggerItem: React.FC<{
   children: React.ReactNode;
   className?: string;
 }> = ({ index, children, className = '' }) => {
-  const prefersReduced = useReducedMotion();
-  if (prefersReduced) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 10, scale: 0.98 }}

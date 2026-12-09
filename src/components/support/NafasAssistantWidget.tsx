@@ -360,7 +360,7 @@ export const NafasAssistantWidget: React.FC<NafasAssistantWidgetProps> = ({
   const avatarSrc = getAssetUrl('/brand/nafas-assistant.jpg');
 
   return (
-    <div className="fixed bottom-20 lg:bottom-6 left-4 sm:left-6 z-40 font-arabic text-right">
+    <div className="fixed bottom-24 lg:bottom-6 left-4 sm:left-6 z-30 lg:z-40 font-arabic text-right">
       {/* Chat Popup */}
       {isOpen && (
         <div

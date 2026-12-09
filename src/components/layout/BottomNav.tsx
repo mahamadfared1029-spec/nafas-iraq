@@ -297,14 +297,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               setSearchOpen(false);
               setShortcutTab(null);
             }}
-            className="fixed inset-0 z-30 bg-[#222238]/30 backdrop-blur-[2px] sm:hidden"
+            className="fixed inset-0 z-40 bg-[#222238]/30 backdrop-blur-[2px] sm:hidden"
           />
         )}
       </AnimatePresence>
 
       {/* Mobile Floating Pill Dock (Patterns 1, 2, 3, 5, 6, 8, 19, 20) */}
       <div
-        className="fixed bottom-3 inset-x-3 z-40 sm:hidden pb-[env(safe-area-inset-bottom,0px)] pointer-events-none font-arabic"
+        className="fixed bottom-3 inset-x-3 z-50 sm:hidden pb-[env(safe-area-inset-bottom,0px)] pointer-events-none font-arabic"
         dir="rtl"
       >
         <div className="max-w-md mx-auto relative pointer-events-auto">

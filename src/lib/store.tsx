@@ -125,41 +125,46 @@ export function NafasProvider({ children }: { children: React.ReactNode }) {
   // Production default is strictly false: Zero fabricated reports on live public launch
   const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
 
-  // Initialize reports: Clean zero array by default, hydrate from localStorage if existing
-  const [reports, setReports] = useState<EnvironmentalReport[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('nafas_user_reports');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            return parsed
-              .filter(
-                (r): r is EnvironmentalReport =>
-                  Boolean(
-                    r &&
-                      typeof r === 'object' &&
-                      typeof r.id === 'string' &&
-                      typeof r.title === 'string' &&
-                      typeof r.governorateId === 'string' &&
-                      typeof r.lat === 'number' &&
-                      Number.isFinite(r.lat) &&
-                      typeof r.lng === 'number' &&
-                      Number.isFinite(r.lng)
-                  )
-              )
-              .map((r) => ({
-                ...r,
-                title: sanitizeAndTrim(r.title, 140),
-                description: sanitizeAndTrim(typeof r.description === 'string' ? r.description : '', 1500, true),
-                neighborhood: sanitizeAndTrim(typeof r.neighborhood === 'string' ? r.neighborhood : '', 120),
-              }));
+  // Initialize reports cleanly for SSR match, then hydrate from localStorage on mount
+  const [reports, setReports] = useState<EnvironmentalReport[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('nafas_user_reports');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const hydrated = parsed
+            .filter(
+              (r): r is EnvironmentalReport =>
+                Boolean(
+                  r &&
+                    typeof r === 'object' &&
+                    typeof r.id === 'string' &&
+                    typeof r.title === 'string' &&
+                    typeof r.governorateId === 'string' &&
+                    typeof r.lat === 'number' &&
+                    Number.isFinite(r.lat) &&
+                    typeof r.lng === 'number' &&
+                    Number.isFinite(r.lng)
+                )
+            )
+            .map((r) => ({
+              ...r,
+              title: sanitizeAndTrim(r.title, 140),
+              description: sanitizeAndTrim(typeof r.description === 'string' ? r.description : '', 1500, true),
+              neighborhood: sanitizeAndTrim(typeof r.neighborhood === 'string' ? r.neighborhood : '', 120),
+            }));
+          if (hydrated.length > 0) {
+            setReports(hydrated);
           }
         }
-      } catch (e) {}
+      }
+    } catch {
+      // ignore storage errors
     }
-    return [];
-  });
+  }, []);
 
   const [campaigns, setCampaigns] = useState<VolunteerCampaign[]>([]);
   const [userRegisteredCampaignIds, setUserRegisteredCampaignIds] = useState<string[]>([]);
