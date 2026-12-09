@@ -398,6 +398,65 @@ button:not(:disabled):active,
   display: none;
 }
 
+/* ============================================================================
+   Pattern #11 (Scroll Snap), #18 (Shimmer Skeleton), #1 (Pulse Ring) & #19
+   ============================================================================ */
+.nafas-snap-carousel {
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.nafas-snap-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.nafas-snap-item {
+  scroll-snap-align: start;
+  scroll-snap-stop: normal;
+}
+
+@keyframes nafasShimmerSlide {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.nafas-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(247, 241, 231, 0.75) 25%,
+    rgba(255, 255, 255, 0.96) 50%,
+    rgba(247, 241, 231, 0.75) 75%
+  );
+  background-size: 200% 100%;
+  animation: nafasShimmerSlide 1.45s ease-in-out infinite;
+}
+
+@keyframes nafasPulseRingOut {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.nafas-pulse-ring {
+  animation: nafasPulseRingOut 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nafas-touch-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nafas-dust-particle,
   .nafas-stele-rise,
@@ -411,7 +470,9 @@ button:not(:disabled):active,
   .nafas-drawer-panel,
   .nafas-toast-float,
   .nafas-spring-sheet,
-  .nafas-accordion-grid {
+  .nafas-accordion-grid,
+  .nafas-shimmer,
+  .nafas-pulse-ring {
     animation: none !important;
     transition: none !important;
   }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { NafasProvider } from '@/lib/store';
+import { NafasMotionProvider } from '@/components/motion/NafasMotionProvider';
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || (process.env.DEPLOY_TARGET === 'gh-pages' ? '/nafas-iraq' : '');
 
@@ -80,9 +81,11 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
         />
-        <NafasProvider>
-          {children}
-        </NafasProvider>
+        <NafasMotionProvider>
+          <NafasProvider>
+            {children}
+          </NafasProvider>
+        </NafasMotionProvider>
       </body>
     </html>
   );

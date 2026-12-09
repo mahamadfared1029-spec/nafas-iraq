@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  CelebrationBurst,
+  AchievementShareCard,
+} from '@/components/motion/MotionPrimitives';
+
 import React, { useState, useEffect } from 'react';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
 import {
@@ -174,6 +179,8 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
     );
   };
 
+  const [plantedSummary, setPlantedSummary] = useState<{ authorName: string; govName: string } | null>(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -206,7 +213,7 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
         treeType,
         message: cleanMessage,
       });
-      onClose();
+      setPlantedSummary({ authorName: cleanName, govName: selectedGov.nameAr });
     } catch (err: any) {
       setError(err?.message || 'تعذّر حفظ الشجرة، يرجى المحاولة مجدداً.');
     } finally {
@@ -255,8 +262,30 @@ export const PlantTreeModal: React.FC<PlantTreeModalProps> = ({
             </div>
           )}
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold">
+            <div className="nafas-shake-error p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold">
               {error}
+            </div>
+          )}
+
+          {plantedSummary && (
+            <div className="space-y-3">
+              <CelebrationBurst triggerKey={`${plantedSummary.authorName}-${plantedSummary.govName}`} />
+              <AchievementShareCard
+                title="مبارك! زُرعت شجرتك في غابة نَفَس العراقية"
+                subtitle={`ساهم ${plantedSummary.authorName} في تشجير محافظة ${plantedSummary.govName} على الخريطة التفاعلية 3D.`}
+                shareText={`زرعتُ شجرة باسمي في محافظة ${plantedSummary.govName} على خريطة نَفَس العراق التفاعلية!`}
+                badgeText="بصمة خضراء جديدة"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setPlantedSummary(null);
+                  onClose();
+                }}
+                className="w-full min-h-[44px] py-2.5 rounded-2xl bg-[#222238] text-white text-xs font-black"
+              >
+                العودة للخريطة ومشاهدة الشجرة
+              </button>
             </div>
           )}
 

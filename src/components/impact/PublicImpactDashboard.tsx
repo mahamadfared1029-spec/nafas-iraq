@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  RollingNumber,
+  MaskReveal,
+  StaggerItem,
+  NafasSkeleton,
+} from '@/components/motion/MotionPrimitives';
+
 import React, { useState, useEffect } from 'react';
 import { useNafas } from '@/lib/store';
 import { nafasCampaigns, EnvironmentalImpactSummary } from '@/lib/campaigns/campaignService';
@@ -113,7 +120,11 @@ export const PublicImpactDashboard: React.FC = () => {
               <Sprout className="w-5 h-5 text-emerald-600" />
             </div>
             <div className="text-3xl font-black font-mono text-emerald-700">
-              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayTrees}
+              {loadingImpact ? (
+                <NafasSkeleton variant="metric" count={1} className="!p-0 !border-0 !bg-transparent [&>*]:h-8" />
+              ) : (
+                <RollingNumber value={displayTrees} />
+              )}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               سدر، نارنج، ونخيل دائم الرعاية
@@ -127,7 +138,11 @@ export const PublicImpactDashboard: React.FC = () => {
               <Trash2 className="w-5 h-5 text-amber-600" />
             </div>
             <div className="text-3xl font-black font-mono text-amber-700">
-              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayWasteKg.toLocaleString('ar-IQ')}
+              {loadingImpact ? (
+                <NafasSkeleton variant="metric" count={1} className="!p-0 !border-0 !bg-transparent [&>*]:h-8" />
+              ) : (
+                <RollingNumber value={displayWasteKg} />
+              )}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               بلاستيك ومخلفات ضفاف الأنهر
@@ -141,7 +156,11 @@ export const PublicImpactDashboard: React.FC = () => {
               <Clock className="w-5 h-5 text-blue-600" />
             </div>
             <div className="text-3xl font-black font-mono text-nafas-silt">
-              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayHours}
+              {loadingImpact ? (
+                <NafasSkeleton variant="metric" count={1} className="!p-0 !border-0 !bg-transparent [&>*]:h-8" />
+              ) : (
+                <RollingNumber value={displayHours} />
+              )}
             </div>
             <div className="text-[11px] text-nafas-neutral-slate">
               موثقة عبر التحقق الميداني
@@ -155,7 +174,11 @@ export const PublicImpactDashboard: React.FC = () => {
               <Award className="w-5 h-5 text-purple-600" />
             </div>
             <div className="text-3xl font-black font-mono text-purple-800">
-              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : displayCompletedCampaigns}
+              {loadingImpact ? (
+                <NafasSkeleton variant="metric" count={1} className="!p-0 !border-0 !bg-transparent [&>*]:h-8" />
+              ) : (
+                <RollingNumber value={displayCompletedCampaigns} />
+              )}
             </div>
             <div className="text-[11px] text-purple-700 font-medium">
               مكتملة ومختومة بشهادات
@@ -169,7 +192,11 @@ export const PublicImpactDashboard: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-nafas-blue" />
             </div>
             <div className="text-3xl font-black font-mono text-nafas-silt">
-              {loadingImpact ? <span className="inline-block h-8 w-16 rounded-lg bg-nafas-reed/20 animate-pulse align-middle" /> : resolvedCount}
+              {loadingImpact ? (
+                <NafasSkeleton variant="metric" count={1} className="!p-0 !border-0 !bg-transparent [&>*]:h-8" />
+              ) : (
+                <RollingNumber value={resolvedCount} />
+              )}
             </div>
             <div className="text-[11px] text-nafas-blue font-bold">
               بلاغات أُغلقت بالدليل المصور

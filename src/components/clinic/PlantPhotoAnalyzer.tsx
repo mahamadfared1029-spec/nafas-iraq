@@ -5,6 +5,7 @@ import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { nafasAuth } from '@/lib/auth/authService';
 import { sanitizePlantPromptNotes } from '@/lib/security/inputSanitizer';
 import { useErrorShake } from '@/lib/ui/motionHacks';
+import { LaborProgressTracker, MaskReveal, PulseConfirmButton } from '@/components/motion/MotionPrimitives';
 import {
   compressImageForAiAnalysis,
   IMAGE_ACCEPT_ATTR,
@@ -256,24 +257,22 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
             />
           </div>
 
-          <button
+          <PulseConfirmButton
             type="button"
             onClick={handleAnalyze}
             disabled={analyzing || !imageBase64}
-            className="w-full py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-colors shadow-md disabled:opacity-50"
-          >
-            {analyzing ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>جارٍ فحص النبتة بالذكاء الاصطناعي...</span>
-              </>
-            ) : (
+            loading={analyzing}
+            confirmed={Boolean(diagnosis && !analyzing)}
+            loadingLabel="جارٍ الفحص في المختبر..."
+            confirmedLabel="اكتمل التشخيص ✓"
+            label={
               <>
                 <Sparkles className="w-4 h-4" />
                 <span>تحديد اسم النبات وتشخيص المرض</span>
               </>
-            )}
-          </button>
+            }
+            className="w-full py-3 rounded-2xl bg-[#2E6F40] hover:bg-[#255933] text-white text-xs sm:text-sm font-black shadow-md disabled:opacity-50"
+          />
 
           {error && (
             <div
@@ -300,35 +299,15 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
         {/* Diagnosis Result Column */}
         <div className="lg:col-span-7">
           {analyzing ? (
-            <div
-              className="h-full min-h-[240px] rounded-2xl bg-nafas-sand/50 border border-emerald-300/40 p-5 space-y-4 animate-pulse"
-              aria-busy="true"
-              aria-label="جارٍ تحليل صورة النبات"
-            >
-              <div className="flex items-start justify-between gap-3 border-b border-nafas-reed/20 pb-3">
-                <div className="space-y-2 flex-1">
-                  <div className="h-3 w-24 rounded bg-emerald-200/70" />
-                  <div className="h-6 w-48 rounded-lg bg-nafas-reed/30" />
-                  <div className="h-3 w-36 rounded bg-nafas-reed/20" />
-                </div>
-                <div className="h-7 w-24 rounded-full bg-emerald-200/70 shrink-0" />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="h-20 rounded-xl bg-white/80 border border-nafas-reed/15 p-3 space-y-2">
-                  <div className="h-3 w-24 rounded bg-nafas-reed/30" />
-                  <div className="h-3 w-full rounded bg-nafas-reed/20" />
-                </div>
-                <div className="h-20 rounded-xl bg-white/80 border border-nafas-reed/15 p-3 space-y-2">
-                  <div className="h-3 w-20 rounded bg-nafas-reed/30" />
-                  <div className="h-3 w-full rounded bg-nafas-reed/20" />
-                </div>
-              </div>
-              <div className="h-24 rounded-xl bg-emerald-50/70 border border-emerald-200/60 p-3.5 space-y-2">
-                <div className="h-3.5 w-32 rounded bg-emerald-200/70" />
-                <div className="h-3 w-full rounded bg-emerald-200/50" />
-                <div className="h-3 w-4/5 rounded bg-emerald-200/40" />
-              </div>
-            </div>
+            <LaborProgressTracker
+              active={analyzing}
+              title="تحليل العينة في الصيدلية النباتية (Gemini AI)"
+              steps={[
+                'تحليل نسيج الورقة والألوان والسطح...',
+                'فحص علامات الآفات ونقص العناصر والأمراض...',
+                'تجهيز خطة العلاج العضوي والتربة المناسبة لمناخ العراق...',
+              ]}
+            />
           ) : !diagnosis ? (
             <div className="h-full min-h-[240px] rounded-2xl bg-nafas-sand/50 border border-nafas-reed/25 p-6 flex flex-col items-center justify-center text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-white border border-nafas-reed/20 flex items-center justify-center text-emerald-700 shadow-sm">
@@ -344,6 +323,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
               </div>
             </div>
           ) : (
+            <MaskReveal>
             <div className="rounded-2xl bg-nafas-sand/40 border border-emerald-300/60 p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-nafas-reed/20 pb-3">
                 <div>
@@ -431,6 +411,7 @@ export const PlantPhotoAnalyzer: React.FC<PlantPhotoAnalyzerProps> = ({
                 onNavigateToStore={onNavigateToStore}
               />
             </div>
+            </MaskReveal>
           )}
         </div>
       </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import { RollingNumber } from '@/components/motion/MotionPrimitives';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { useNafas } from '@/lib/store';
 import { IssuedCertificate, UserRegistration } from '@/types';
@@ -420,7 +422,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 <div className="bg-nafas-sand p-4 rounded-2xl border border-nafas-reed/15 text-center">
                   <Clock className="w-5 h-5 text-nafas-blue mx-auto mb-1.5" />
                   <div className="text-2xl font-black font-mono text-nafas-silt">
-                    {passport.verifiedHours}
+                    <RollingNumber value={passport.verifiedHours} />
                   </div>
                   <div className="text-xs text-nafas-neutral-slate mt-0.5 font-medium">
                     ساعة تطوع معتمدة
@@ -430,7 +432,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 <div className="bg-nafas-sand p-4 rounded-2xl border border-nafas-reed/15 text-center">
                   <Award className="w-5 h-5 text-purple-600 mx-auto mb-1.5" />
                   <div className="text-2xl font-black font-mono text-nafas-silt">
-                    {passport.completedCampaignsCount}
+                    <RollingNumber value={passport.completedCampaignsCount} />
                   </div>
                   <div className="text-xs text-nafas-neutral-slate mt-0.5 font-medium">
                     حملات مكتملة
@@ -440,7 +442,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 <div className="bg-nafas-sand p-4 rounded-2xl border border-nafas-reed/15 text-center">
                   <Sprout className="w-5 h-5 text-emerald-600 mx-auto mb-1.5" />
                   <div className="text-2xl font-black font-mono text-nafas-blue">
-                    {passport.treesPlantedCount}
+                    <RollingNumber value={passport.treesPlantedCount} />
                   </div>
                   <div className="text-xs text-nafas-neutral-slate mt-0.5 font-medium">
                     شتلة مغروسة
@@ -450,7 +452,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 <div className="bg-nafas-sand p-4 rounded-2xl border border-nafas-reed/15 text-center">
                   <ShieldCheck className="w-5 h-5 text-blue-600 mx-auto mb-1.5" />
                   <div className="text-2xl font-black font-mono text-nafas-silt">
-                    {passport.verifiedReportsCount}
+                    <RollingNumber value={passport.verifiedReportsCount} />
                   </div>
                   <div className="text-xs text-nafas-neutral-slate mt-0.5 font-medium">
                     بلاغات تمت معالجتها

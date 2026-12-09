@@ -1,5 +1,13 @@
 'use client';
 
+import { motion } from 'framer-motion';
+import { SPRING_DRAWER, isDismissSwipe } from '@/lib/ui/motionTokens';
+import {
+  PulseConfirmButton,
+  CelebrationBurst,
+  AchievementShareCard,
+} from '@/components/motion/MotionPrimitives';
+
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
@@ -170,7 +178,10 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       className="fixed inset-0 z-[60] bg-[#222238]/75 backdrop-blur-sm flex justify-end font-arabic text-right"
       dir="rtl"
       role="dialog"
@@ -178,8 +189,21 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
       aria-labelledby="store-checkout-title"
       onClick={closeCheckoutDrawer}
     >
-      <div
-        className="nafas-drawer-panel nafas-spring-sheet w-full max-w-xl bg-[#F7F1E7] h-full shadow-2xl border-r border-[#6B463B]/20 flex flex-col overflow-hidden"
+      <motion.div
+        initial={{ x: '-100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '-100%' }}
+        transition={SPRING_DRAWER}
+        drag="x"
+        dragConstraints={{ left: -160, right: 0 }}
+        dragElastic={{ left: 0.25, right: 0.04 }}
+        dragSnapToOrigin
+        onDragEnd={(_, info) => {
+          if (isDismissSwipe(info.offset.x, info.velocity.x, true)) {
+            closeCheckoutDrawer();
+          }
+        }}
+        className="nafas-drawer-panel w-full max-w-xl bg-[#F7F1E7] h-full shadow-2xl border-r border-[#6B463B]/20 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Drawer Header */}
@@ -322,6 +346,7 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
           ) : completedOrder ? (
             /* Rich Order Receipt Card */
             <div className="bg-white rounded-3xl border-2 border-emerald-300 p-5 sm:p-6 space-y-5 shadow-md">
+              <CelebrationBurst triggerKey={completedOrder.orderCode} />
               <div className="text-center space-y-2">
                 <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-8 h-8" />
@@ -378,15 +403,28 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
                 </div>
               </div>
 
+              <AchievementShareCard
+                title="تم تأكيد طلبك من متجر نَفَس!"
+                subtitle={`طلب رقم ${completedOrder.orderCode} قيد المتابعة مع المشتل والتوصيل.`}
+                codeLabel={completedOrder.orderCode}
+                shareText={`طلبت نباتات ومستلزمات زراعية من متجر نَفَس البيئي — رمز الطلب: ${completedOrder.orderCode}`}
+                badgeText="متجر نَفَس الأخضر"
+              />
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
+                <PulseConfirmButton
                   type="button"
                   onClick={handleCopyReceipt}
+                  confirmed={copiedReceipt}
+                  label={
+                    <span className="inline-flex items-center gap-1.5">
+                      <Copy className="w-4 h-4" />
+                      <span>نسخ ملخص الطلب</span>
+                    </span>
+                  }
+                  confirmedLabel="تم نسخ الملخص"
                   className="py-2.5 px-4 rounded-xl bg-[#62467D] hover:bg-[#52386A] text-white text-xs font-black flex items-center justify-center gap-1.5"
-                >
-                  <Copy className="w-4 h-4" />
-                  <span>{copiedReceipt ? 'تم نسخ الملخص ✓' : 'نسخ ملخص الطلب'}</span>
-                </button>
+                />
 
                 <button
                   type="button"
@@ -665,7 +703,7 @@ export const StoreCheckoutDrawer: React.FC<StoreCheckoutDrawerProps> = ({
             </form>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

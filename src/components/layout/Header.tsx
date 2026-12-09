@@ -1,38 +1,34 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { 
-  Menu, 
-  X, 
-  MapPin, 
-  Users, 
-  BarChart3, 
-  Sprout, 
-  BookOpen, 
-  HeartHandshake, 
-  AlertCircle, 
-  UserCircle,
-  Home,
-  Box,
-  Sparkles,
-  ShieldCheck,
-  ShieldAlert,
+import React, { useEffect, useState } from 'react';
+import { motion, useScroll } from 'framer-motion';
+import {
+  AlertCircle,
+  HelpCircle,
   LogIn,
-  LogOut,
+  Menu,
   PlayCircle,
   Search,
-  HelpCircle,
-  GraduationCap,
-  ShoppingBag,
-  ShoppingCart
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingCart,
+  X,
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
 import { usePlantStoreCart } from '@/lib/store/plantStoreService';
 import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
 import { useTooltipSkipDelay } from '@/lib/ui/motionHacks';
+import { SPRING_GENTLE, SPRING_SNAPPY } from '@/lib/ui/motionTokens';
 import { Role, UserProfile } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
 import { NafasLogo } from '../brand/NafasLogo';
+import {
+  AnimatedHomeLeafIcon,
+  AnimatedMapPinIcon,
+  AnimatedPharmacyDropletIcon,
+  AnimatedStoreBagIcon,
+} from '@/components/navigation/AnimatedTabIcons';
+import { BlurCrossfadeIcon, RollingNumber } from '@/components/motion/MotionPrimitives';
 
 interface HeaderProps {
   onOpenReportModal: () => void;
@@ -42,6 +38,8 @@ interface HeaderProps {
   onOpenCommandCenter?: () => void;
   onOpenSearchModal?: () => void;
   onOpenHelpModal?: () => void;
+  onOpenDrawer?: () => void;
+  isDrawerOpen?: boolean;
   activeTab: string;
   setActiveTab: (tab: string) => void;
 }
@@ -54,16 +52,27 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCommandCenter,
   onOpenSearchModal,
   onOpenHelpModal,
+  onOpenDrawer,
+  isDrawerOpen = false,
   activeTab,
-  setActiveTab
+  setActiveTab,
 }) => {
-  const { language, t, passport } = useNafas();
+  const { t, passport } = useNafas();
   const { summary: cartSummary, openCheckoutDrawer } = usePlantStoreCart();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState<UserProfile | null>(null);
+  const [condensed, setCondensed] = useState(false);
+
+  const { scrollY } = useScroll();
   const searchTooltip = useTooltipSkipDelay();
   const helpTooltip = useTooltipSkipDelay();
   const cartTooltip = useTooltipSkipDelay();
+
+  useEffect(() => {
+    const unsub = scrollY.on('change', (latest) => {
+      setCondensed(latest > 44);
+    });
+    return () => unsub();
+  }, [scrollY]);
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
@@ -75,22 +84,42 @@ export const Header: React.FC<HeaderProps> = ({
   const getRoleBadge = (role: Role) => {
     switch (role) {
       case 'super_admin':
-        return { label: 'المشرف العام (المؤسس)', badgeColor: 'bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold' };
+        return {
+          label: 'المشرف العام',
+          badgeColor: 'bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold',
+        };
       case 'admin':
-        return { label: 'إدارة النظام', badgeColor: 'bg-purple-100 text-purple-900 border border-purple-300 font-bold' };
+        return {
+          label: 'إدارة النظام',
+          badgeColor: 'bg-purple-100 text-purple-900 border border-purple-300 font-bold',
+        };
       case 'moderator':
-        return { label: 'مشرف بيئي', badgeColor: 'bg-nafas-misty text-nafas-blue border border-nafas-blue/30 font-bold' };
+        return {
+          label: 'مشرف بيئي',
+          badgeColor: 'bg-nafas-misty text-nafas-blue border border-nafas-blue/30 font-bold',
+        };
       case 'organizer':
-        return { label: 'منسق حملات', badgeColor: 'bg-amber-100 text-amber-900 border border-amber-300 font-bold' };
+        return {
+          label: 'منسق حملات',
+          badgeColor: 'bg-amber-100 text-amber-900 border border-amber-300 font-bold',
+        };
       case 'volunteer':
-        return { label: 'متطوع موثق', badgeColor: 'bg-nafas-blue/15 text-nafas-blue font-bold' };
+        return {
+          label: 'متطوع موثق',
+          badgeColor: 'bg-nafas-blue/15 text-nafas-blue font-bold',
+        };
       case 'citizen':
       default:
-        return { label: 'مواطن بيئي', badgeColor: 'bg-nafas-misty text-nafas-silt font-medium' };
+        return {
+          label: 'مواطن بيئي',
+          badgeColor: 'bg-nafas-misty text-nafas-silt font-medium',
+        };
     }
   };
 
-  const currentRoleBadge = authUser ? getRoleBadge(authUser.role) : { label: 'زائر عام', badgeColor: 'bg-stone-200 text-stone-700' };
+  const currentRoleBadge = authUser
+    ? getRoleBadge(authUser.role)
+    : { label: 'زائر عام', badgeColor: 'bg-stone-200 text-stone-700' };
 
   const renderUserAvatar = (user: UserProfile) => {
     const initial = user.fullName?.trim().charAt(0) || 'ن';
@@ -99,97 +128,149 @@ export const Header: React.FC<HeaderProps> = ({
         <img
           src={user.avatarUrl}
           alt={user.fullName}
-          className="w-7 h-7 rounded-full object-cover border border-nafas-blue/40 shrink-0"
+          className="w-7 h-7 rounded-full object-cover border border-[#62467D]/40 shrink-0"
         />
       );
     }
     return (
-      <div className="w-7 h-7 rounded-full bg-nafas-misty flex items-center justify-center text-nafas-blue text-xs font-bold border border-nafas-blue/30 shrink-0">
+      <div className="w-7 h-7 rounded-full bg-[#62467D]/15 flex items-center justify-center text-[#62467D] text-xs font-bold border border-[#62467D]/30 shrink-0">
         {initial}
       </div>
     );
   };
 
-  const navItems = [
-    { id: 'home', label: 'الرئيسية', icon: Home },
-    { id: 'map', label: t.mapNav, icon: MapPin },
-    { id: 'map-3d', label: 'خريطة 3D', icon: Box },
-    { id: 'campaigns', label: t.campaignsNav, icon: Users },
-    { id: 'impact', label: t.impactNav, icon: BarChart3 },
-    { id: 'planting', label: t.plantingNav, icon: Sprout },
-    { id: 'atlas', label: t.atlasNav, icon: BookOpen },
-    { id: 'clinic', label: t.clinicNav, icon: HeartHandshake },
-    { id: 'store', label: 'متجر النباتات', icon: ShoppingBag },
-    { id: 'workshops', label: 'الورشات والشهادات', icon: GraduationCap },
-    { id: 'orchid-3d', label: 'أوركيد 3D', icon: Sparkles },
+  // Hick's Law (#20): 4 Primary Core Navigation Views on Desktop Dock + More Drawer
+  const primaryDesktopNav = [
+    {
+      id: 'home',
+      label: 'الرئيسية',
+      match: (v: string) => v === 'home',
+      icon: (active: boolean) => <AnimatedHomeLeafIcon active={active} className="w-4 h-4" />,
+    },
+    {
+      id: 'map',
+      label: t.mapNav,
+      match: (v: string) => v === 'map' || v === 'map-3d',
+      icon: (active: boolean) => <AnimatedMapPinIcon active={active} className="w-4 h-4" />,
+    },
+    {
+      id: 'clinic',
+      label: t.clinicNav,
+      match: (v: string) => v === 'clinic' || v === 'orchid-3d',
+      icon: (active: boolean) => <AnimatedPharmacyDropletIcon active={active} className="w-4 h-4" />,
+    },
+    {
+      id: 'store',
+      label: 'المتجر',
+      match: (v: string) => v === 'store',
+      icon: (active: boolean) => <AnimatedStoreBagIcon active={active} className="w-4 h-4" />,
+    },
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-nafas-sand/95 backdrop-blur-md border-b border-nafas-reed/30 shadow-sm transition-all duration-300">
-      {/* Slim Top Bar: Replay Intro and National Environmental Statement */}
-      <div className="bg-nafas-silt text-nafas-sand px-4 py-1 text-xs flex items-center justify-between border-b border-nafas-reed/20">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] text-nafas-sand/80">
+    <header className="sticky top-0 z-40 transition-all duration-300">
+      {/* Slim Top National Statement Bar */}
+      <div
+        className={`bg-[#222238] text-[#F7F1E7] px-4 text-xs flex items-center justify-between border-b border-[#6B463B]/20 transition-all duration-200 ${
+          condensed ? 'py-0.5' : 'py-1'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] text-[#F7F1E7]/85 truncate">
             جمهورية العراق — المنصة الوطنية للعمل البيئي والمجتمعي
           </span>
-          <span className={`text-[10px] px-2 py-0.5 rounded-full hidden sm:inline-block ${currentRoleBadge.badgeColor}`}>
+          <span
+            className={`text-[10px] px-2 py-0.5 rounded-full hidden sm:inline-block shrink-0 ${currentRoleBadge.badgeColor}`}
+          >
             {currentRoleBadge.label}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent('replay-nafas-intro'))}
-            className="hover:text-nafas-misty flex items-center gap-1 font-medium transition-colors text-nafas-sand/80 hover:text-white text-[11px]"
-            title="إعادة تشغيل المشهد الافتتاحي"
-          >
-            <PlayCircle className="w-3.5 h-3.5 text-nafas-misty" />
-            <span>مشاهدة الدخولية</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('replay-nafas-intro'))}
+          className="hover:text-white flex items-center gap-1 font-medium transition-colors text-[#F7F1E7]/85 text-[11px] shrink-0"
+          title="إعادة تشغيل المشهد الافتتاحي"
+        >
+          <PlayCircle className="w-3.5 h-3.5 text-[#B797D0]" />
+          <span>مشاهدة الدخولية</span>
+        </button>
       </div>
 
-      {/* Main Navbar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20">
-          
+      {/* Main Floating Glassmorphic Dock Container (Shrinks subtly on scroll) */}
+      <div className={`max-w-7xl mx-auto px-2 sm:px-4 lg:px-6 transition-all duration-200 ${condensed ? 'pt-1 pb-1' : 'pt-2 pb-1.5'}`}>
+        <motion.div
+          animate={{ height: condensed ? 56 : 64 }}
+          transition={SPRING_GENTLE}
+          className="bg-[#F7F1E7]/90 backdrop-blur-xl border border-[#6B463B]/18 rounded-2xl shadow-[0_8px_24px_rgba(34,34,56,0.08)] px-3 sm:px-4 flex items-center justify-between gap-2"
+        >
           {/* Brand Logo */}
-          <div className="flex items-center gap-6 shrink-0">
-            <button onClick={() => setActiveTab('home')} className="cursor-pointer text-right flex items-center shrink-0" aria-label="الصفحة الرئيسية نَفَس">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('home')}
+              className="cursor-pointer text-right flex items-center shrink-0 min-h-[44px]"
+              aria-label="الصفحة الرئيسية نَفَس"
+            >
               <NafasLogo size="md" />
             </button>
           </div>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1">
-            {navItems.map(item => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
+          {/* Desktop 4-Item Primary Floating Pill Nav (Hick's Law <= 4 items) */}
+          <nav
+            aria-label="التنقل الرئيسي"
+            className="hidden lg:flex items-center gap-1 bg-white/75 border border-[#6B463B]/12 rounded-2xl p-1"
+          >
+            {primaryDesktopNav.map((item) => {
+              const active = item.match(activeTab);
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all duration-200 ${
-                    isActive
-                      ? 'bg-nafas-blue text-nafas-ivory shadow-sm font-bold'
-                      : 'text-nafas-silt/80 hover:text-nafas-silt hover:bg-nafas-misty/40'
+                  className={`relative min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-colors ${
+                    active ? 'text-white' : 'text-[#222238]/85 hover:text-[#222238]'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-nafas-ivory' : 'text-nafas-blue'}`} />
+                  {active && (
+                    <motion.span
+                      layoutId="desktop-nav-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-xl bg-[#62467D] shadow-sm -z-10"
+                    />
+                  )}
+                  <span className={active ? 'text-white' : 'text-[#62467D]'}>
+                    {item.icon(active)}
+                  </span>
                   <span>{item.label}</span>
                 </button>
               );
             })}
+
+            {onOpenDrawer && (
+              <button
+                type="button"
+                onClick={onOpenDrawer}
+                aria-expanded={isDrawerOpen}
+                aria-label="فتح القائمة الجانبية لكل الأقسام"
+                className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 text-[#6B463B] hover:bg-[#F7F1E7] transition-colors"
+              >
+                <BlurCrossfadeIcon iconKey={isDrawerOpen ? 'close' : 'menu'}>
+                  {isDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+                </BlurCrossfadeIcon>
+                <span>الأقسام</span>
+              </button>
+            )}
           </nav>
 
-          {/* Desktop Action CTAs */}
-          <div className="hidden sm:flex items-center gap-2">
-            {/* Search Sections Button */}
+          {/* Desktop Right Action Controls (Fitts's Law >= 44px targets, zero clipping at 1280px) */}
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
             {onOpenSearchModal && (
               <div className="relative" {...searchTooltip.triggerProps}>
                 <button
+                  type="button"
                   onClick={onOpenSearchModal}
-                  className="p-2 rounded-xl border border-[#6B463B]/20 bg-[#F7F1E7] hover:bg-white text-[#222238] transition-colors"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl border border-[#6B463B]/20 bg-white/85 hover:bg-white text-[#222238] flex items-center justify-center transition-colors"
                   aria-label="بحث عن الأقسام"
                 >
                   <Search className="w-4 h-4 text-[#62467D]" />
@@ -197,8 +278,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <span
                   role="tooltip"
                   data-warm={searchTooltip.isWarm ? 'true' : 'false'}
+                  style={{ transformOrigin: 'top center' }}
                   className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
-                    searchTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                    searchTooltip.isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
                   }`}
                 >
                   بحث عن الأقسام
@@ -206,22 +288,22 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
 
-            {/* Help Center Button */}
             {onOpenHelpModal && (
               <div className="relative" {...helpTooltip.triggerProps}>
                 <button
+                  type="button"
                   onClick={onOpenHelpModal}
-                  className="px-2.5 py-2 rounded-xl border border-[#6B463B]/20 bg-[#F7F1E7] hover:bg-white text-[#222238] text-xs font-bold flex items-center gap-1 transition-colors"
+                  className="min-w-[44px] min-h-[44px] p-2 rounded-xl border border-[#6B463B]/20 bg-white/85 hover:bg-white text-[#222238] flex items-center justify-center transition-colors"
                   aria-label="مركز المساعدة والدعم"
                 >
                   <HelpCircle className="w-4 h-4 text-[#62467D]" />
-                  <span className="hidden md:inline">المساعدة</span>
                 </button>
                 <span
                   role="tooltip"
                   data-warm={helpTooltip.isWarm ? 'true' : 'false'}
+                  style={{ transformOrigin: 'top center' }}
                   className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
-                    helpTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                    helpTooltip.isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
                   }`}
                 >
                   مركز المساعدة والدعم
@@ -229,167 +311,70 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
 
-            {/* Plant Store Cart Button */}
+            {/* Plant Store Cart Target Button */}
             <div className="relative" {...cartTooltip.triggerProps}>
               <button
                 type="button"
+                data-cart-target="true"
                 onClick={() => openCheckoutDrawer('checkout')}
-                className="relative p-2 rounded-xl border border-[#2E6F40]/30 bg-[#F7F1E7] hover:bg-emerald-50 text-[#2E6F40] transition-colors"
+                className="relative min-w-[44px] min-h-[44px] p-2 rounded-xl border border-[#2E6F40]/30 bg-white/85 hover:bg-emerald-50 text-[#2E6F40] flex items-center justify-center transition-colors"
                 aria-label="سلة متجر النباتات"
               >
                 <ShoppingCart className="w-4 h-4" />
                 {cartSummary.totalItemsCount > 0 && (
-                  <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-700 text-white text-[10px] font-mono font-black flex items-center justify-center">
-                    {cartSummary.totalItemsCount}
+                  <span className="absolute -top-1.5 -left-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#2E6F40] text-white text-[10px] font-mono font-black flex items-center justify-center">
+                    <RollingNumber value={cartSummary.totalItemsCount} />
                   </span>
                 )}
               </button>
               <span
                 role="tooltip"
                 data-warm={cartTooltip.isWarm ? 'true' : 'false'}
+                style={{ transformOrigin: 'top center' }}
                 className={`nafas-tooltip-bubble pointer-events-none absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#222238] text-[#F7F1E7] text-[10px] font-bold shadow-md z-50 ${
-                  cartTooltip.isOpen ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
+                  cartTooltip.isOpen ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
                 }`}
               >
                 سلة متجر النباتات
               </span>
             </div>
 
-            {/* Command Center for Super Admin & Staff */}
-            {authUser && (authUser.role === 'super_admin' || authUser.role === 'moderator' || authUser.role === 'admin') && onOpenCommandCenter && (
-              <button
-                onClick={onOpenCommandCenter}
-                className="px-3.5 py-2 rounded-xl bg-[#62467D] hover:bg-[#52386A] text-white text-xs font-bold flex items-center gap-1.5 transition-all duration-200 shadow-sm border border-[#B797D0]/30"
-                title="فتح مركز القيادة والرقابة البيئية"
-              >
-                <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                <span>مركز القيادة</span>
-              </button>
-            )}
-
-            {/* Auth Account / Login */}
-            {authUser ? (
-              <div className="flex items-center gap-1.5">
-                {/* MFA Security Status / Setup Pill */}
-                {authUser.mfaEnabled ? (
-                  <button
-                    onClick={() => onOpenAuthModal && onOpenAuthModal('mfa-enroll')}
-                    className="px-2 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors text-[11px] font-bold flex items-center gap-1"
-                    title="المصادقة الثنائية نشطة (AAL2 Secured) — انقر لإدارة العوامل"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>MFA مؤكد</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => onOpenAuthModal && onOpenAuthModal('mfa-enroll')}
-                    className="px-2 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors text-[11px] font-bold flex items-center gap-1 shadow-sm"
-                    title="تفعيل المصادقة متعددة العوامل لحماية حسابك"
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-                    <span>تفعيل MFA</span>
-                  </button>
-                )}
-
+            {authUser &&
+              (authUser.role === 'super_admin' ||
+                authUser.role === 'moderator' ||
+                authUser.role === 'admin') &&
+              onOpenCommandCenter && (
                 <button
-                  onClick={onOpenProfileModal || onOpenPassportModal}
-                  className="px-2.5 py-1 rounded-xl border border-nafas-reed/40 bg-nafas-ivory hover:bg-nafas-misty/30 text-nafas-silt text-xs font-bold flex items-center gap-1.5 transition-all"
-                  title="تعديل الملف الشخصي (الاسم والصورة والنبذة)"
+                  type="button"
+                  onClick={onOpenCommandCenter}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[#62467D] hover:bg-[#52386A] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                  title="فتح مركز القيادة والرقابة البيئية"
                 >
-                  {renderUserAvatar(authUser)}
-                  <span className="max-w-[130px] truncate">{authUser.fullName}</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-300" />
+                  <span>القيادة</span>
                 </button>
-
-                <button
-                  onClick={onOpenPassportModal}
-                  className="px-2.5 py-1.5 rounded-xl border border-nafas-blue/30 text-nafas-silt hover:bg-nafas-misty/30 text-xs font-bold flex items-center gap-1.5 transition-all"
-                  title="جواز نَفَس للمواطن"
-                >
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-nafas-misty text-nafas-silt font-mono">
-                    {passport.points}ن
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => nafasAuth.signOut()}
-                  className="p-2 text-stone-500 hover:text-stone-800 rounded-lg hover:bg-stone-100 transition-colors"
-                  title="تسجيل الخروج"
-                  aria-label="تسجيل الخروج"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => onOpenAuthModal && onOpenAuthModal('login')}
-                className="px-3 py-2 rounded-xl border border-[#6B463B]/40 text-[#6B463B] hover:bg-[#F7F1E7] text-xs font-bold flex items-center gap-1.5 transition-all"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>دخول / تسجيل</span>
-              </button>
-            )}
-
-            {/* Report CTA */}
-            <button
-              onClick={onOpenReportModal}
-              className="px-4 py-2.5 rounded-xl bg-nafas-blue hover:bg-nafas-blue-dark text-nafas-ivory text-sm font-bold flex items-center gap-2 transition-all duration-200 shadow-md hover:shadow-lg active:scale-95"
-            >
-              <AlertCircle className="w-4 h-4 text-nafas-ivory" />
-              <span>{t.reportIssueCta}</span>
-            </button>
-          </div>
-
-          {/* Mobile Right Controls */}
-          <div className="lg:hidden flex items-center gap-1.5">
-            {onOpenSearchModal && (
-              <button
-                onClick={onOpenSearchModal}
-                className="p-2 rounded-xl border border-nafas-reed/30 bg-nafas-ivory text-nafas-blue hover:bg-nafas-misty/40 transition-colors"
-                aria-label="بحث عن الأقسام"
-              >
-                <Search className="w-4 h-4" />
-              </button>
-            )}
-            {onOpenHelpModal && (
-              <button
-                onClick={onOpenHelpModal}
-                className="p-2 rounded-xl border border-nafas-reed/30 bg-nafas-ivory text-nafas-blue hover:bg-nafas-misty/40 transition-colors"
-                aria-label="مركز المساعدة"
-              >
-                <HelpCircle className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => openCheckoutDrawer('checkout')}
-              className="relative p-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors"
-              aria-label="سلة متجر النباتات"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              {cartSummary.totalItemsCount > 0 && (
-                <span className="absolute -top-1.5 -left-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-700 text-white text-[9px] font-mono font-black flex items-center justify-center">
-                  {cartSummary.totalItemsCount}
-                </span>
               )}
-            </button>
-            {/* Quick Auth / Status Pill on Mobile */}
+
             {authUser ? (
               <button
-                onClick={() => setMobileMenuOpen(true)}
-                className="px-2 py-1 rounded-xl border border-nafas-blue/30 bg-nafas-ivory text-nafas-silt text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                type="button"
+                onClick={onOpenProfileModal || onOpenPassportModal}
+                className="min-h-[44px] px-2.5 py-1 rounded-xl border border-[#6B463B]/20 bg-white/90 hover:bg-white text-[#222238] text-xs font-bold flex items-center gap-1.5"
+                title="الملف الشخصي وجواز نَفَس"
               >
                 {renderUserAvatar(authUser)}
-                <span className="max-w-[85px] truncate">{authUser.fullName}</span>
+                <span className="max-w-[96px] truncate">{authUser.fullName}</span>
                 {authUser.mfaEnabled ? (
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 ) : (
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 )}
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => onOpenAuthModal && onOpenAuthModal('login')}
-                className="px-2.5 py-1.5 rounded-xl border border-[#6B463B]/40 text-[#6B463B] text-xs font-bold flex items-center gap-1"
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-[#6B463B]/30 bg-white/85 text-[#6B463B] hover:bg-white text-xs font-bold flex items-center gap-1.5"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>دخول</span>
@@ -397,174 +382,67 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-nafas-silt hover:bg-nafas-misty/50 transition-colors"
-              aria-label={mobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة الرئيسية'}
+              type="button"
+              onClick={onOpenReportModal}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2E6F40] hover:bg-[#255933] text-white text-xs font-black flex items-center gap-1.5 shadow-md"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#6B463B]/15 bg-[#F7F1E7] px-4 pt-3 pb-6 space-y-3 nafas-drawer-panel">
-          
-          {/* Authenticated Mobile User Card (PART 5) */}
-          {authUser ? (
-            <div className="p-3.5 bg-white rounded-2xl border border-nafas-reed/30 shadow-sm space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  {renderUserAvatar(authUser)}
-                  <div>
-                    <div className="text-xs font-bold text-[#222238]">{authUser.fullName}</div>
-                    <div className="text-[10px] text-gray-500">{authUser.email}</div>
-                  </div>
-                </div>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full ${currentRoleBadge.badgeColor}`}>
-                  {currentRoleBadge.label}
-                </span>
-              </div>
-
-              {/* Mobile MFA Setup Entry */}
-              {authUser.mfaEnabled ? (
-                <button
-                  onClick={() => {
-                    onOpenAuthModal && onOpenAuthModal('mfa-enroll');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold flex items-center justify-between transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>المصادقة الثنائية نشطة (AAL2 مؤكد)</span>
-                  </div>
-                  <span className="text-[10px] text-emerald-700 underline">إدارة</span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => {
-                    onOpenAuthModal && onOpenAuthModal('mfa-enroll');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full py-2.5 px-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold flex items-center justify-between shadow-sm animate-pulse"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-amber-600" />
-                    <span>تفعيل المصادقة الثنائية (MFA) لحماية الحساب</span>
-                  </div>
-                  <span className="text-[10px] font-bold bg-amber-200 px-2 py-0.5 rounded-md">ابدأ الآن</span>
-                </button>
-              )}
-
-              {/* Command Center for Super Admin in Mobile Drawer */}
-              {(authUser.role === 'super_admin' || authUser.role === 'moderator' || authUser.role === 'admin') && onOpenCommandCenter && (
-                <button
-                  onClick={() => {
-                    onOpenCommandCenter();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#62467D] text-white font-bold text-xs flex items-center justify-center gap-2 shadow"
-                >
-                  <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                  <span>مركز القيادة والرقابة البيئية</span>
-                </button>
-              )}
-
-              <div className="flex items-center justify-between pt-1 border-t border-gray-100 text-xs">
-                <span className="text-gray-500 font-medium">النقاط المكتسبة: {passport.points} نقطة</span>
-                <button
-                  onClick={() => {
-                    nafasAuth.signOut();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-stone-600 hover:text-red-700 font-bold flex items-center gap-1"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>تسجيل الخروج</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="p-3 bg-white rounded-2xl border border-nafas-reed/30 shadow-sm text-center space-y-2">
-              <p className="text-xs text-gray-700 font-medium">أهلاً بك في منصة نَفَس — تصفح بيئة العراق كزائر</p>
-              <button
-                onClick={() => {
-                  onOpenAuthModal && onOpenAuthModal('login');
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full py-2 rounded-xl bg-[#62467D] text-white text-xs font-bold flex items-center justify-center gap-2 shadow"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>تسجيل الدخول / إنشاء حساب مواطن</span>
-              </button>
-            </div>
-          )}
-
-          {/* Nav Items */}
-          <div className="space-y-1">
-            {navItems.map(item => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full text-right px-4 py-2.5 rounded-xl text-sm font-medium flex items-center justify-between ${
-                    isActive
-                      ? 'bg-nafas-blue text-nafas-ivory font-bold'
-                      : 'text-nafas-silt hover:bg-nafas-misty/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Icon className="w-4 h-4 text-nafas-blue" />
-                    <span>{item.label}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pt-2 border-t border-nafas-reed/30 flex flex-col gap-2">
-            {authUser && onOpenProfileModal && (
-              <button
-                onClick={() => {
-                  onOpenProfileModal();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full py-2.5 rounded-xl border border-nafas-reed/40 text-nafas-silt font-bold text-xs flex items-center justify-center gap-2 bg-nafas-ivory"
-              >
-                <UserCircle className="w-4 h-4 text-nafas-blue" />
-                <span>تعديل الملف الشخصي</span>
-              </button>
-            )}
-            <button
-              onClick={() => {
-                onOpenPassportModal();
-                setMobileMenuOpen(false);
-              }}
-              className="w-full py-2.5 rounded-xl border border-nafas-blue text-nafas-blue font-bold text-xs flex items-center justify-center gap-2 bg-nafas-ivory"
-            >
-              <UserCircle className="w-4 h-4" />
-              <span>{t.passportNav} ({passport.points} نقطة أثر)</span>
-            </button>
-            <button
-              onClick={() => {
-                onOpenReportModal();
-                setMobileMenuOpen(false);
-              }}
-              className="w-full py-2.5 rounded-xl bg-nafas-blue text-nafas-ivory font-bold text-xs flex items-center justify-center gap-2 shadow"
-            >
-              <AlertCircle className="w-4 h-4 text-nafas-ivory" />
+              <AlertCircle className="w-4 h-4" />
               <span>{t.reportIssueCta}</span>
             </button>
           </div>
-        </div>
-      )}
+
+          {/* Mobile / Tablet Compact Top Actions (Fitts's Law >= 44px) */}
+          <div className="lg:hidden flex items-center gap-1.5">
+            <button
+              type="button"
+              data-cart-target="true"
+              onClick={() => openCheckoutDrawer('checkout')}
+              className="relative min-w-[44px] min-h-[44px] p-2 rounded-xl border border-[#2E6F40]/30 bg-white/85 text-[#2E6F40] flex items-center justify-center"
+              aria-label="سلة متجر النباتات"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              {cartSummary.totalItemsCount > 0 && (
+                <span className="absolute -top-1 -left-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#2E6F40] text-white text-[9px] font-mono font-black flex items-center justify-center">
+                  <RollingNumber value={cartSummary.totalItemsCount} />
+                </span>
+              )}
+            </button>
+
+            {authUser ? (
+              <button
+                type="button"
+                onClick={onOpenDrawer || onOpenPassportModal}
+                className="min-h-[44px] px-2 py-1 rounded-xl border border-[#62467D]/25 bg-white text-[#222238] text-xs font-bold flex items-center gap-1.5 shadow-xs"
+              >
+                {renderUserAvatar(authUser)}
+                <span className="max-w-[78px] truncate">{authUser.fullName}</span>
+                <span className="text-[10px] font-mono text-[#62467D]">{passport.points}ن</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenAuthModal && onOpenAuthModal('login')}
+                className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#6B463B]/30 bg-white text-[#6B463B] text-xs font-bold flex items-center gap-1"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>دخول</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenDrawer}
+              aria-expanded={isDrawerOpen}
+              aria-label={isDrawerOpen ? 'إغلاق القائمة الجانبية' : 'فتح القائمة الجانبية'}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#6B463B]/20 text-[#222238] flex items-center justify-center"
+            >
+              <BlurCrossfadeIcon iconKey={isDrawerOpen ? 'close' : 'menu'}>
+                {isDrawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </BlurCrossfadeIcon>
+            </button>
+          </div>
+        </motion.div>
+      </div>
     </header>
   );
 };

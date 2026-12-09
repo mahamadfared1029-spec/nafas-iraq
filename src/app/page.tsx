@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import NafasIntroOverlay from '@/components/intro/NafasIntroOverlay';
 import { Header } from '@/components/layout/Header';
 import { BottomNav } from '@/components/layout/BottomNav';
+import { PushOverDrawer } from '@/components/navigation/PushOverDrawer';
+import { CollapsingSectionHeader } from '@/components/navigation/CollapsingSectionHeader';
 import { HomeDashboard } from '@/components/home/HomeDashboard';
 import { IraqEnvironmentalMap } from '@/components/map/IraqEnvironmentalMap';
 import { CampaignList } from '@/components/campaigns/CampaignList';
@@ -28,10 +31,17 @@ import { WorkshopsHub } from '@/components/workshops/WorkshopsHub';
 import { CertificateVerifyView } from '@/components/workshops/CertificateVerifyView';
 import { PlantStoreView } from '@/components/store/PlantStoreView';
 import { StoreCheckoutDrawer } from '@/components/store/StoreCheckoutDrawer';
-import { EnvironmentalReport, IssuedCertificate } from '@/types';
+import { EnvironmentalReport, IssuedCertificate, UserProfile } from '@/types';
 import { getBasePath, getAssetUrl } from '@/lib/basePath';
 import { nafasAuth } from '@/lib/auth/authService';
+import { useNafas } from '@/lib/store';
 import { withInstantViewSwitch } from '@/lib/ui/motionHacks';
+import {
+  getSwipeTabDelta,
+  PRIMARY_MOBILE_SWIPE_VIEWS,
+  SPRING_DRAWER,
+  SWIPE_EXCLUDED_VIEWS,
+} from '@/lib/ui/motionTokens';
 import { 
   ArrowRight, 
   MapPin, 
@@ -102,9 +112,15 @@ function parseVerifyCodeFromHash(hashOverride?: string, searchOverride?: string)
 }
 
 export default function HomePage() {
+  const { passport } = useNafas();
+  const prefersReduced = useReducedMotion();
+
   // Navigation View State: initialized from URL hash if present
   const [currentView, setCurrentView] = useState<string>('home');
   const [verifyCode, setVerifyCode] = useState<string>('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<UserProfile | null>(null);
+  const touchSwipeStartRef = useRef<{ x: number; y: number; ts: number } | null>(null);
 
   // Modals state
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -135,6 +151,7 @@ export default function HomePage() {
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
+      setAuthUser(session?.user || null);
       if (session && pendingActionRef.current) {
         const action = pendingActionRef.current;
         pendingActionRef.current = null;
@@ -271,9 +288,82 @@ export default function HomePage() {
   };
 
   const activeHeader = viewHeaders[currentView];
+  const hasActiveModal =
+    reportModalOpen ||
+    passportModalOpen ||
+    rewardsModalOpen ||
+    searchModalOpen ||
+    helpModalOpen ||
+    profileModalOpen ||
+    authModalOpen ||
+    commandCenterOpen ||
+    Boolean(selectedReport) ||
+    Boolean(selectedCertificate);
+
+  // Pattern #4: Swipe Between Primary Mobile Tabs (Disabled on 3D/Map views & scrollable strips)
+  const handleStageTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (drawerOpen || hasActiveModal || SWIPE_EXCLUDED_VIEWS.has(currentView)) {
+      touchSwipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'canvas, iframe, input, textarea, select, [data-no-swipe="true"], .nafas-carousel-strip, .nafas-snap-carousel'
+      )
+    ) {
+      touchSwipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    if (touch) {
+      touchSwipeStartRef.current = { x: touch.clientX, y: touch.clientY, ts: Date.now() };
+    }
+  };
+
+  const handleStageTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const start = touchSwipeStartRef.current;
+    touchSwipeStartRef.current = null;
+    if (!start || SWIPE_EXCLUDED_VIEWS.has(currentView)) return;
+
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dy) > Math.abs(dx) * 0.75) return;
+
+    const dtSec = Math.max(0.08, (Date.now() - start.ts) / 1000);
+    const vx = dx / dtSec;
+    const step = getSwipeTabDelta(dx, vx, true);
+    if (step === 0) return;
+
+    const currentIdx = PRIMARY_MOBILE_SWIPE_VIEWS.indexOf(
+      currentView as (typeof PRIMARY_MOBILE_SWIPE_VIEWS)[number]
+    );
+    if (currentIdx === -1) return;
+    const nextIdx = currentIdx + step;
+    if (nextIdx >= 0 && nextIdx < PRIMARY_MOBILE_SWIPE_VIEWS.length) {
+      navigateTo(PRIMARY_MOBILE_SWIPE_VIEWS[nextIdx]);
+    }
+  };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-nafas-sand text-nafas-silt pb-20 sm:pb-8 selection:bg-nafas-orchid/20 selection:text-nafas-orchid">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#222238] relative">
+      <motion.div
+        animate={
+          prefersReduced
+            ? undefined
+            : {
+                x: drawerOpen ? -240 : 0,
+                scale: drawerOpen ? 0.92 : hasActiveModal ? 0.97 : 1,
+                borderRadius: drawerOpen ? 28 : 0,
+              }
+        }
+        transition={SPRING_DRAWER}
+        className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-nafas-sand text-nafas-silt pb-24 sm:pb-8 selection:bg-nafas-orchid/20 selection:text-nafas-orchid origin-center ${
+          drawerOpen ? 'shadow-2xl pointer-events-none select-none overflow-hidden' : ''
+        } ${hasActiveModal && !drawerOpen ? 'blur-[1.5px] opacity-90' : ''}`}
+      >
       
       {/* 0. Cinematic Mesopotamian Opening Scene (Intact & Preserved) */}
       <NafasIntroOverlay />
@@ -282,6 +372,8 @@ export default function HomePage() {
       <Header
         activeTab={currentView}
         setActiveTab={navigateTo}
+        isDrawerOpen={drawerOpen}
+        onOpenDrawer={() => setDrawerOpen((prev) => !prev)}
         onOpenReportModal={() => {
           handleRequireAuth(
             () => {
@@ -322,8 +414,12 @@ export default function HomePage() {
         onOpenHelpModal={() => setHelpModalOpen(true)}
       />
 
-      {/* 2. Main Content Area */}
-      <main className="flex-1 w-full">
+      {/* 2. Main Content Area (with RTL Mobile Swipe Between Tabs) */}
+      <main
+        className="flex-1 w-full"
+        onTouchStart={handleStageTouchStart}
+        onTouchEnd={handleStageTouchEnd}
+      >
         
         {/* =====================================================================
             A. HOME DASHBOARD (When currentView === 'home')
@@ -358,37 +454,13 @@ export default function HomePage() {
         {currentView !== 'home' && activeHeader && (
           <div className="w-full">
             
-            {/* Sub-screen Top Bar / Breadcrumb */}
-            <div className="bg-nafas-ivory/80 backdrop-blur-md border-b border-nafas-reed/30 px-4 sm:px-6 py-3.5 sticky top-[65px] z-30 transition-all">
-              <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-                
-                {/* Back to Home Button */}
-                <button
-                  onClick={() => navigateTo('home')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-nafas-sand/60 hover:bg-nafas-sand text-nafas-silt font-bold text-xs sm:text-sm border border-nafas-reed/30 transition-colors group shadow-sm"
-                  aria-label="العودة للشاشة الرئيسية"
-                >
-                  <ArrowRight className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-                  <span>العودة للرئيسية</span>
-                </button>
-
-                {/* Sub-screen Title & Icon */}
-                <div className="flex items-center gap-2 text-right">
-                  <div className="hidden sm:block">
-                    <h2 className="text-sm sm:text-base font-black text-nafas-silt leading-tight">
-                      {activeHeader.title}
-                    </h2>
-                    <p className="text-[11px] text-nafas-silt/70">
-                      {activeHeader.subtitle}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg bg-nafas-blue/10 border border-nafas-blue/20 flex items-center justify-center text-nafas-blue">
-                    {React.createElement(activeHeader.icon, { className: 'w-4 h-4' })}
-                  </div>
-                </div>
-
-              </div>
-            </div>
+            {/* Pattern #9: Collapsing Editorial Title Bar */}
+            <CollapsingSectionHeader
+              title={activeHeader.title}
+              subtitle={activeHeader.subtitle}
+              icon={activeHeader.icon}
+              onBack={() => navigateTo('home')}
+            />
 
             {/* Sub-screen Body Container */}
             <div className="py-4 sm:py-6">
@@ -522,10 +594,12 @@ export default function HomePage() {
 
       </main>
 
-      {/* 3. Sticky Mobile Bottom Navigation (Always accessible) */}
+      {/* 3. Sticky Mobile Floating Pill Navigation (Always accessible) */}
       <BottomNav
         currentView={currentView}
         onNavigate={navigateTo}
+        onOpenPlantTree={() => navigateTo('map-3d')}
+        onOpenDrawer={() => setDrawerOpen(true)}
         onOpenReportModal={() => {
           handleRequireAuth(
             () => {
@@ -543,6 +617,45 @@ export default function HomePage() {
             'جواز نَفَس البيئي مخصص للمواطنين المسجلين لجمع نقاط الأثر ونيل الأوسمة والشهادات.'
           );
         }}
+      />
+
+      </motion.div>
+
+      {/* Pattern #7: Physical Push-Over Secondary Navigation Drawer */}
+      <PushOverDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeView={currentView}
+        onNavigate={navigateTo}
+        authUser={authUser}
+        passportPoints={passport.points}
+        onOpenPassportModal={() => {
+          handleRequireAuth(
+            () => setPassportModalOpen(true),
+            'login',
+            'جواز نَفَس البيئي مخصص للمواطنين المسجلين لجمع نقاط الأثر ونيل الأوسمة والشهادات.'
+          );
+        }}
+        onOpenProfileModal={() => {
+          handleRequireAuth(
+            () => setProfileModalOpen(true),
+            'login',
+            'يرجى تسجيل الدخول لتعديل ملفك الشخصي.'
+          );
+        }}
+        onOpenAuthModal={(mode?: AuthModalMode) => {
+          setAuthModalMode(mode || 'login');
+          setAuthNotice(null);
+          setAuthModalOpen(true);
+        }}
+        onOpenCommandCenter={() => {
+          handleRequireAuth(
+            () => setCommandCenterOpen(true),
+            'login',
+            'مركز القيادة والرقابة البيئية مخصص للمشرفين العامين وأعضاء الكادر الإداري المعتمدين.'
+          );
+        }}
+        onOpenHelpModal={() => setHelpModalOpen(true)}
       />
 
       {/* 4. Modals & Overlays */}

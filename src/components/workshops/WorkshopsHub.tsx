@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  NafasSkeleton,
+  CelebrationBurst,
+} from '@/components/motion/MotionPrimitives';
+
 import React, { useEffect, useState } from 'react';
 import {
   Award,
@@ -168,10 +173,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
             </div>
 
             {loading ? (
-              <div className="space-y-3 animate-pulse">
-                <div className="h-28 rounded-2xl bg-nafas-sand/70" />
-                <div className="h-28 rounded-2xl bg-nafas-sand/70" />
-              </div>
+              <NafasSkeleton variant="row" count={2} />
             ) : workshops.length === 0 ? (
               <div className="p-8 rounded-2xl bg-nafas-sand/50 border border-dashed border-nafas-reed/30 text-center space-y-2">
                 <Sparkles className="w-8 h-8 text-[#62467D] mx-auto" />
@@ -287,9 +289,13 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
           </div>
         </div>
 
-        {/* Claim Certificate Form */}
+        {/* Claim Certificate Form (Von Restorff Highlight) */}
         <div className="lg:col-span-5">
-          <div className="bg-[#F7F1E7] rounded-3xl p-5 sm:p-6 border border-[#62467D]/25 shadow-sm relative overflow-hidden space-y-4">
+          <div className="bg-[#F7F1E7] rounded-3xl p-5 sm:p-6 border-2 border-[#62467D] ring-4 ring-[#62467D]/10 shadow-md relative overflow-hidden space-y-4">
+            <CelebrationBurst triggerKey={activeCertificate?.verificationCode || null} />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#62467D] text-white text-[10px] font-black shadow-sm">
+              <span>الشهادة الموثّقة بـ QR — إصدار فوري</span>
+            </div>
             <div className="flex items-center justify-between border-b border-[#6B463B]/15 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-[#C66F50]/15 text-[#C66F50] border border-[#C66F50]/25 flex items-center justify-center">

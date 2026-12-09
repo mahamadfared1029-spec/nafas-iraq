@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  RollingNumber,
+  MaskReveal,
+  StaggerItem,
+} from '@/components/motion/MotionPrimitives';
+
 import React, { useState } from 'react';
 import { useNafas } from '@/lib/store';
 import { IRAQ_GOVERNORATES, PLANTING_RECOMMENDATIONS } from '@/lib/constants';
@@ -327,7 +333,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <MaskReveal className="grid grid-cols-1 md:grid-cols-2 gap-4">
           
           {/* Card 1: 3D Iraq Terrain Map */}
           <button
@@ -404,7 +410,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
           </button>
 
-        </div>
+        </MaskReveal>
       </section>
 
       {/* =========================================================================
@@ -422,12 +428,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          {navModules.map(module => {
+          {navModules.map((module, idx) => {
             const Icon = module.icon;
             const isLocked = Boolean((module as { locked?: boolean }).locked);
             return (
+              <StaggerItem key={module.id} index={idx} className="flex">
               <button
-                key={module.id}
                 type="button"
                 disabled={isLocked}
                 aria-disabled={isLocked}
@@ -443,8 +449,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                 }}
                 className={
                   isLocked
-                    ? 'bg-stone-100/80 border border-stone-300/80 rounded-2xl p-4 text-right flex flex-col justify-between opacity-75 cursor-not-allowed relative overflow-hidden'
-                    : 'bg-nafas-ivory hover:bg-nafas-sand/40 border border-nafas-reed/30 hover:border-nafas-reed rounded-2xl p-4 text-right transition-all duration-200 shadow-sm hover:shadow-md flex flex-col justify-between group active:scale-95'
+                    ? 'w-full min-h-[44px] bg-stone-100/80 border border-stone-300/80 rounded-2xl p-4 text-right flex flex-col justify-between opacity-75 cursor-not-allowed relative overflow-hidden'
+                    : 'w-full min-h-[44px] bg-nafas-ivory hover:bg-nafas-sand/40 border border-nafas-reed/30 hover:border-nafas-reed rounded-2xl p-4 text-right transition-all duration-200 shadow-sm hover:shadow-md flex flex-col justify-between group active:scale-95'
                 }
               >
                 <div>
@@ -489,6 +495,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   )}
                 </div>
               </button>
+              </StaggerItem>
             );
           })}
         </div>
@@ -694,7 +701,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
           <div className="bg-nafas-ivory p-3.5 rounded-2xl border border-nafas-reed/20 shadow-sm">
             <div className="text-xl sm:text-2xl font-black text-nafas-silt font-mono">
-              {impactMetrics.totalResolvedCleanups}+
+              <RollingNumber value={impactMetrics.totalResolvedCleanups} suffix="+" />
             </div>
             <div className="text-[11px] font-semibold text-nafas-silt/70 mt-0.5">
               موقع منظف ومعالج
@@ -703,7 +710,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <div className="bg-nafas-ivory p-3.5 rounded-2xl border border-nafas-reed/20 shadow-sm">
             <div className="text-xl sm:text-2xl font-black text-emerald-700 font-mono">
-              {impactMetrics.totalTreesPlanted.toLocaleString()}
+              <RollingNumber value={impactMetrics.totalTreesPlanted} />
             </div>
             <div className="text-[11px] font-semibold text-nafas-silt/70 mt-0.5">
               شجرة ونخلة مغروسة
@@ -712,7 +719,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <div className="bg-nafas-ivory p-3.5 rounded-2xl border border-nafas-reed/20 shadow-sm">
             <div className="text-xl sm:text-2xl font-black text-nafas-blue font-mono">
-              {impactMetrics.totalActiveVolunteers.toLocaleString()}
+              <RollingNumber value={impactMetrics.totalActiveVolunteers} />
             </div>
             <div className="text-[11px] font-semibold text-nafas-silt/70 mt-0.5">
               متطوع عراقي مسجل
@@ -721,7 +728,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
           <div className="bg-nafas-ivory p-3.5 rounded-2xl border border-nafas-reed/20 shadow-sm">
             <div className="text-xl sm:text-2xl font-black text-nafas-orchid font-mono">
-              {impactMetrics.totalVolunteerHours}
+              <RollingNumber value={impactMetrics.totalVolunteerHours} />
             </div>
             <div className="text-[11px] font-semibold text-nafas-silt/70 mt-0.5">
               ساعة عمل موثقة

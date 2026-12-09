@@ -15,6 +15,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { StoreProduct, StoreProductCategory } from '@/types/store';
 import {
   formatIqd,
@@ -26,8 +27,18 @@ import {
 } from '@/lib/store/plantStoreService';
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { StoreProductVisual } from './StoreProductVisual';
+import { emitFlyToCart } from './FlyToCartLayer';
 import { OrchidMotif } from '@/components/brand/OrchidMotif';
 import { useRubberBandScroll } from '@/lib/ui/motionHacks';
+import {
+  BlurCrossfadeIcon,
+  MaskReveal,
+  NafasSkeleton,
+  RollingNumber,
+  StaggerItem,
+  SwipeBackSheet,
+} from '@/components/motion/MotionPrimitives';
+import { SPRING_BOUNCY, SPRING_SNAPPY } from '@/lib/ui/motionTokens';
 
 export const PlantStoreView: React.FC = () => {
   const [products, setProducts] = useState<StoreProduct[]>(STARTER_STORE_PRODUCTS);
@@ -83,7 +94,10 @@ export const PlantStoreView: React.FC = () => {
   const getCartQuantity = (productId: string) =>
     items.find((entry) => entry.product.id === productId)?.quantity || 0;
 
-  const handleAddClick = (product: StoreProduct) => {
+  const handleAddClick = (product: StoreProduct, e?: React.MouseEvent<HTMLElement>) => {
+    if (e?.currentTarget) {
+      emitFlyToCart(e.currentTarget.getBoundingClientRect(), product.nameAr);
+    }
     addToCart(product, 1);
     setAddedToastId(product.id);
     setTimeout(() => {
@@ -94,6 +108,7 @@ export const PlantStoreView: React.FC = () => {
   return (
     <div className="space-y-6 pb-24 font-arabic text-right" dir="rtl">
       {/* 1. Store Hero & Nursery Partnership Strip */}
+      <MaskReveal>
       <section className="relative bg-gradient-to-br from-[#222238] via-[#2F2847] to-[#62467D] text-[#F7F1E7] rounded-3xl p-5 sm:p-8 shadow-xl overflow-hidden border border-[#B797D0]/30">
         <div className="absolute -left-12 -bottom-12 opacity-15 pointer-events-none">
           <OrchidMotif className="w-56 h-56 text-[#B797D0]" />
@@ -128,13 +143,14 @@ export const PlantStoreView: React.FC = () => {
 
               <button
                 type="button"
+                data-cart-target="true"
                 onClick={() => openCheckoutDrawer('checkout')}
-                className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 shadow-lg transition-all active:scale-95"
               >
                 <ShoppingCart className="w-4 h-4" />
                 <span>سلة المشتريات</span>
                 <span className="px-2 py-0.5 rounded-full bg-white text-emerald-900 font-mono text-[11px] font-black">
-                  {summary.totalItemsCount}
+                  <RollingNumber value={summary.totalItemsCount} />
                 </span>
               </button>
             </div>
@@ -176,12 +192,13 @@ export const PlantStoreView: React.FC = () => {
           </div>
         </div>
       </section>
+      </MaskReveal>
 
-      {/* 2. Category Tabs & Filter Bar (with Rubber-Band Edge Physics) */}
+      {/* 2. Category Tabs & Filter Bar (Rubber-Band + Scroll Snap) */}
       <section
         ref={catStripRef}
         style={catStripStyle}
-        className="nafas-carousel-strip flex items-center gap-2 overflow-x-auto pb-1"
+        className="nafas-carousel-strip nafas-snap-carousel flex items-center gap-2 overflow-x-auto pb-1"
       >
         {(['all', 'plants', 'fertilizers', 'soil_care', 'tools'] as const).map((catKey) => {
           const meta = STORE_CATEGORY_META[catKey];
@@ -196,7 +213,7 @@ export const PlantStoreView: React.FC = () => {
               key={catKey}
               type="button"
               onClick={() => setActiveCategory(catKey)}
-              className={`shrink-0 px-4 py-2 rounded-2xl text-xs font-extrabold border transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62467D] ${
+              className={`nafas-snap-item min-h-[44px] shrink-0 px-4 py-2 rounded-2xl text-xs font-extrabold border transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62467D] ${
                 isActive
                   ? 'bg-[#62467D] text-white border-[#62467D] shadow-sm'
                   : 'bg-white text-[#222238] border-[#6B463B]/20 hover:bg-[#F7F1E7]'
@@ -218,17 +235,7 @@ export const PlantStoreView: React.FC = () => {
       {/* 3. Product Grid (2-Col Mobile / 4-Col Desktop) */}
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-          {[1, 2, 3, 4].map((idx) => (
-            <div
-              key={idx}
-              className="bg-white rounded-2xl border border-[#6B463B]/15 p-3 space-y-3 animate-pulse"
-            >
-              <div className="aspect-[4/5] rounded-xl bg-[#F7F1E7]" />
-              <div className="h-4 w-3/4 rounded bg-[#F7F1E7]" />
-              <div className="h-3 w-1/2 rounded bg-[#F7F1E7]" />
-              <div className="h-9 w-full rounded-xl bg-[#F7F1E7]" />
-            </div>
-          ))}
+          <NafasSkeleton variant="card" count={4} />
         </div>
       ) : filteredProducts.length === 0 ? (
         <div className="bg-white rounded-3xl border border-[#6B463B]/20 p-10 text-center space-y-3">
@@ -252,15 +259,22 @@ export const PlantStoreView: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-          {filteredProducts.map((product) => {
+          {filteredProducts.map((product, idx) => {
             const qty = getCartQuantity(product.id);
             const catMeta = STORE_CATEGORY_META[product.category];
             const justAdded = addedToastId === product.id;
 
             return (
-              <article
-                key={product.id}
-                className="bg-white rounded-2xl border border-[#6B463B]/15 shadow-sm hover:shadow-md hover:border-[#62467D]/40 transition-all overflow-hidden flex flex-col justify-between group"
+              <StaggerItem key={product.id} index={idx}>
+              <motion.article
+                layoutId={`store-card-${product.id}`}
+                whileTap={{ scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className={`h-full bg-white rounded-2xl transition-all overflow-hidden flex flex-col justify-between group ${
+                  product.isFeatured
+                    ? 'border-2 border-[#62467D]/50 ring-2 ring-[#62467D]/10 shadow-md hover:shadow-xl'
+                    : 'border border-[#6B463B]/15 shadow-sm hover:shadow-md hover:border-[#62467D]/40'
+                }`}
               >
                 <div>
                   {/* Card Visual (Clickable to Open Details Sheet) */}
@@ -284,8 +298,8 @@ export const PlantStoreView: React.FC = () => {
                         {catMeta.shortLabelAr}
                       </span>
                       {product.isFeatured && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#222238]/85 text-[#F7F1E7] text-[10px] font-bold">
-                          مختار نَفَس
+                        <span className="px-2 py-0.5 rounded-full bg-gradient-to-l from-[#62467D] to-[#2E6F40] text-white text-[10px] font-black shadow-sm">
+                          الأكثر اختياراً — موصى به
                         </span>
                       )}
                     </div>
@@ -360,35 +374,42 @@ export const PlantStoreView: React.FC = () => {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      <button
+                      <motion.button
                         type="button"
-                        onClick={() => handleAddClick(product)}
-                        className="py-2 px-2 rounded-xl border border-[#62467D]/35 bg-white hover:bg-[#F7F1E7] text-[#62467D] text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors"
+                        whileTap={{ scale: 0.94 }}
+                        transition={SPRING_BOUNCY}
+                        onClick={(e) => handleAddClick(product, e)}
+                        className="min-h-[44px] py-2 px-2 rounded-xl border border-[#62467D]/35 bg-white hover:bg-[#F7F1E7] text-[#62467D] text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors"
                       >
-                        {justAdded ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>أُضيف</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingCart className="w-3.5 h-3.5" />
-                            <span>إضافة للسلة</span>
-                          </>
-                        )}
-                      </button>
+                        <BlurCrossfadeIcon iconKey={justAdded ? 'added' : 'cart'}>
+                          {justAdded ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>أُضيف</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              <ShoppingCart className="w-3.5 h-3.5" />
+                              <span>إضافة للسلة</span>
+                            </span>
+                          )}
+                        </BlurCrossfadeIcon>
+                      </motion.button>
 
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.94 }}
+                        transition={SPRING_BOUNCY}
                         onClick={() => buyNowSingleItem(product)}
-                        className="py-2 px-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white text-[11px] font-black transition-all shadow-sm"
+                        className="min-h-[44px] py-2 px-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-black transition-colors shadow-sm"
                       >
                         اشتري الآن
-                      </button>
+                      </motion.button>
                     </div>
                   )}
                 </div>
-              </article>
+              </motion.article>
+              </StaggerItem>
             );
           })}
         </div>
@@ -396,12 +417,12 @@ export const PlantStoreView: React.FC = () => {
 
       {/* 4. Sticky Bottom Cart Bar (Shein/Savana mobile pattern) */}
       {summary.totalItemsCount > 0 && (
-        <div className="fixed bottom-20 sm:bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-2xl z-40">
+        <div className="fixed bottom-24 sm:bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-2xl z-40">
           <div className="bg-[#222238]/95 backdrop-blur-md text-[#F7F1E7] rounded-2xl px-4 py-3 shadow-2xl border border-[#B797D0]/40 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-black">
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white font-mono text-xs">
-                  {summary.totalItemsCount}
+                  <RollingNumber value={summary.totalItemsCount} />
                 </span>
                 <span>قطع في سلتك</span>
                 {summary.pricedItemsSubtotal > 0 && (
@@ -420,7 +441,7 @@ export const PlantStoreView: React.FC = () => {
             <button
               type="button"
               onClick={() => openCheckoutDrawer('checkout')}
-              className="shrink-0 px-4 py-2.5 rounded-xl bg-[#C66F50] hover:bg-[#B25E41] text-white text-xs sm:text-sm font-black shadow-md transition-all active:scale-95"
+              className="min-h-[44px] shrink-0 px-4 py-2.5 rounded-xl bg-[#C66F50] hover:bg-[#B25E41] text-white text-xs sm:text-sm font-black shadow-md transition-all active:scale-95"
             >
               إتمام الطلب والسلة ←
             </button>
@@ -428,18 +449,18 @@ export const PlantStoreView: React.FC = () => {
         </div>
       )}
 
-      {/* 5. Product Detail Sheet Modal */}
-      {detailProduct && (
-        <div
-          className="fixed inset-0 z-50 bg-[#222238]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="store-detail-title"
-          onClick={() => setDetailProduct(null)}
-        >
-          <div
-            className="nafas-spring-sheet bg-white rounded-3xl max-w-xl w-full border border-[#6B463B]/20 shadow-2xl overflow-hidden my-auto text-right"
-            onClick={(e) => e.stopPropagation()}
+      {/* 5. Product Detail Sheet Modal (Shared Element layoutId + SwipeBackSheet) */}
+      <SwipeBackSheet
+        isOpen={Boolean(detailProduct)}
+        onClose={() => setDetailProduct(null)}
+        ariaLabelledBy="store-detail-title"
+        className="w-full max-w-xl my-auto"
+      >
+        {detailProduct && (
+          <motion.div
+            layoutId={`store-card-${detailProduct.id}`}
+            transition={SPRING_SNAPPY}
+            className="bg-white rounded-3xl w-full border border-[#6B463B]/20 shadow-2xl overflow-hidden text-right"
           >
             <div className="relative h-60 sm:h-72">
               <StoreProductVisual
@@ -451,7 +472,7 @@ export const PlantStoreView: React.FC = () => {
                 type="button"
                 onClick={() => setDetailProduct(null)}
                 aria-label="إغلاق تفاصيل المنتج"
-                className="absolute top-3 left-3 p-2 rounded-full bg-[#222238]/80 text-white hover:bg-[#222238] transition-colors"
+                className="min-w-[44px] min-h-[44px] absolute top-3 left-3 p-2 rounded-full bg-[#222238]/80 text-white hover:bg-[#222238] flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -494,7 +515,7 @@ export const PlantStoreView: React.FC = () => {
                     type="button"
                     onClick={() => setCareExpanded((prev) => !prev)}
                     aria-expanded={careExpanded}
-                    className="w-full p-3.5 flex items-center justify-between font-black text-[#222238] hover:bg-white/60 transition-colors"
+                    className="w-full min-h-[44px] p-3.5 flex items-center justify-between font-black text-[#222238] hover:bg-white/60 transition-colors"
                   >
                     <span className="flex items-center gap-1.5">
                       <Info className="w-4 h-4 text-[#2E6F40]" />
@@ -530,11 +551,12 @@ export const PlantStoreView: React.FC = () => {
               <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-stone-100">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    emitFlyToCart(e.currentTarget.getBoundingClientRect(), detailProduct.nameAr);
                     addToCart(detailProduct, 1);
                     setDetailProduct(null);
                   }}
-                  className="py-3 rounded-xl border border-[#62467D]/40 bg-white hover:bg-[#F7F1E7] text-[#62467D] text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[44px] py-3 rounded-xl border border-[#62467D]/40 bg-white hover:bg-[#F7F1E7] text-[#62467D] text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <ShoppingCart className="w-4 h-4" />
                   <span>إضافة للسلة</span>
@@ -546,15 +568,15 @@ export const PlantStoreView: React.FC = () => {
                     setDetailProduct(null);
                     buyNowSingleItem(detailProduct);
                   }}
-                  className="py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-black shadow-md transition-colors"
+                  className="min-h-[44px] py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-black shadow-md transition-colors"
                 >
                   اشتري الآن
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </SwipeBackSheet>
     </div>
   );
 };

@@ -1,5 +1,9 @@
 'use client';
 
+import { LaborProgressTracker } from '@/components/motion/MotionPrimitives';
+import { motion } from 'framer-motion';
+import { SPRING_SHEET, isDismissSwipe } from '@/lib/ui/motionTokens';
+
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Award, Download, Printer, ShieldCheck, X } from 'lucide-react';
@@ -402,12 +406,31 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 overflow-y-auto bg-[#222238]/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 font-arabic"
       role="dialog"
       aria-modal="true"
+      onClick={onClose}
     >
-      <div className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-[#B797D0]/40 overflow-hidden my-auto nafas-spring-sheet">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_SHEET}
+        drag="x"
+        dragConstraints={{ left: -120, right: 120 }}
+        dragElastic={0.18}
+        dragSnapToOrigin
+        onDragEnd={(_, info) => {
+          if (isDismissSwipe(info.offset.x, info.velocity.x, true)) {
+            onClose();
+          }
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-[#B797D0]/40 overflow-hidden my-auto"
+      >
         {/* Top Action Bar (hidden during print) */}
         <div className="no-print bg-[#222238] text-[#F7F1E7] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -422,7 +445,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
               type="button"
               onClick={handleDownloadPng}
               disabled={downloading}
-              className="px-3.5 py-2 rounded-xl bg-[#62467D] hover:bg-[#62467D]/90 text-white text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#62467D] hover:bg-[#62467D]/90 text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.97] disabled:opacity-60"
             >
               <Download className="w-4 h-4" />
               <span>{downloading ? 'جاري التصدير...' : 'تحميل كصورة PNG عالية الدقة'}</span>
@@ -431,7 +454,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2 rounded-xl bg-[#C66F50] hover:bg-[#C66F50]/90 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C66F50] hover:bg-[#C66F50]/90 text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.97]"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة / حفظ PDF</span>
@@ -440,7 +463,7 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors flex items-center justify-center"
               aria-label="إغلاق"
             >
               <X className="w-4 h-4" />
@@ -645,7 +668,21 @@ export const WorkshopCertificateCard: React.FC<WorkshopCertificateCardProps> = (
             </div>
           )}
         </div>
-      </div>
-    </div>
+        {downloading && (
+          <div className="no-print px-4 pb-4">
+            <LaborProgressTracker
+              active={downloading}
+              title="تجهيز الشهادة عالية الدقة (2000×1414)"
+              steps={[
+                'رسم الإطار الأكاديمي والزخارف والختم الرقمي...',
+                'توليد رمز التحقق QR الموثّق محلياً...',
+                'تصدير ملف PNG بجودة الطباعة...',
+              ]}
+              stepIntervalMs={500}
+            />
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
   );
 };
