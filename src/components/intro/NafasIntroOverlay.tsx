@@ -6,7 +6,10 @@ import { getAssetUrl, getBasePath } from '@/lib/basePath';
 export default function NafasIntroOverlay() {
   const [shouldShow, setShouldShow] = useState<boolean | null>(null);
   const [isFading, setIsFading] = useState(false);
+  const [isManualReplay, setIsManualReplay] = useState(false);
+  const [playKey, setPlayKey] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const completeIntro = useCallback(() => {
     setIsFading(true);
@@ -25,15 +28,25 @@ export default function NafasIntroOverlay() {
       } catch (e) {}
     }
 
-    const timer = setTimeout(() => {
+    if (fadeTimerRef.current) {
+      clearTimeout(fadeTimerRef.current);
+    }
+    fadeTimerRef.current = setTimeout(() => {
       setShouldShow(false);
       setIsFading(false);
+      setIsManualReplay(false);
+      fadeTimerRef.current = null;
     }, 600);
-    return () => clearTimeout(timer);
   }, []);
 
-  const startIntro = useCallback(() => {
+  const startIntro = useCallback((manual = true) => {
+    if (fadeTimerRef.current) {
+      clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
     setIsFading(false);
+    setIsManualReplay(manual);
+    setPlayKey((prev) => prev + 1);
     setShouldShow(true);
   }, []);
 
@@ -108,6 +121,10 @@ export default function NafasIntroOverlay() {
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      if (fadeTimerRef.current) {
+        clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
       window.removeEventListener('message', handleMessage);
       window.removeEventListener('replay-nafas-intro', handleReplay);
       window.removeEventListener('hashchange', handleHash);
@@ -119,13 +136,17 @@ export default function NafasIntroOverlay() {
     return null;
   }
 
+  const introSrc = isManualReplay
+    ? `${getAssetUrl('/intro.html')}?force=1`
+    : getAssetUrl('/intro.html');
+
   return (
     <div
       id="nafas-intro-container"
       aria-label="مقدمة منصة نَفَس - تنفس بلاد الرافدين"
       role="dialog"
       aria-modal="true"
-      className={`fixed inset-0 z-[99999] bg-[#000000] flex flex-col items-center justify-center transition-opacity duration-700 ease-in-out ${
+      className={`fixed inset-0 w-screen h-[100dvh] z-[99999] bg-[#000000] flex flex-col items-center justify-center transition-opacity duration-700 ease-in-out ${
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -143,8 +164,9 @@ export default function NafasIntroOverlay() {
 
       {/* Sandboxed iframe isolating all intro styles, base64 cuneiform font, and scripts */}
       <iframe
+        key={playKey}
         ref={iframeRef}
-        src={getAssetUrl('/intro.html')}
+        src={introSrc}
         title="NAFAS Opening Scene"
         className="w-full h-full border-0 select-none"
         allow="autoplay"

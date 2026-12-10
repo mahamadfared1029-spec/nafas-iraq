@@ -349,6 +349,9 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#222238] relative">
+      {/* 0. Cinematic Mesopotamian Opening Scene (Viewport-fixed outside transformed motion stage) */}
+      <NafasIntroOverlay />
+
       <motion.div
         animate={
           prefersReduced
@@ -364,9 +367,6 @@ export default function HomePage() {
           drawerOpen ? 'shadow-2xl pointer-events-none select-none overflow-hidden' : ''
         } ${hasActiveModal && !drawerOpen ? 'blur-[1.5px] opacity-90' : ''}`}
       >
-      
-      {/* 0. Cinematic Mesopotamian Opening Scene (Intact & Preserved) */}
-      <NafasIntroOverlay />
 
       {/* 1. Global Navigation Header */}
       <Header
@@ -594,32 +594,34 @@ export default function HomePage() {
 
       </main>
 
-      {/* 3. Sticky Mobile Floating Pill Navigation (Always accessible) */}
-      <BottomNav
-        currentView={currentView}
-        onNavigate={navigateTo}
-        onOpenPlantTree={() => navigateTo('map-3d')}
-        onOpenDrawer={() => setDrawerOpen(true)}
-        onOpenReportModal={() => {
-          handleRequireAuth(
-            () => {
-              setPinnedCoords(null);
-              setReportModalOpen(true);
-            },
-            'register',
-            'يرجى تسجيل الدخول أو إنشاء حساب مواطن للمشاركة في الإبلاغ عن الانتهاكات البيئية وحماية بيئة العراق.'
-          );
-        }}
-        onOpenPassportModal={() => {
-          handleRequireAuth(
-            () => setPassportModalOpen(true),
-            'login',
-            'جواز نَفَس البيئي مخصص للمواطنين المسجلين لجمع نقاط الأثر ونيل الأوسمة والشهادات.'
-          );
-        }}
-      />
-
       </motion.div>
+
+      {/* 3. Sticky Mobile Floating Pill Navigation (Outside transformed stage for true viewport fixing) */}
+      {!drawerOpen && (
+        <BottomNav
+          currentView={currentView}
+          onNavigate={navigateTo}
+          onOpenPlantTree={() => navigateTo('map-3d')}
+          onOpenDrawer={() => setDrawerOpen(true)}
+          onOpenReportModal={() => {
+            handleRequireAuth(
+              () => {
+                setPinnedCoords(null);
+                setReportModalOpen(true);
+              },
+              'register',
+              'يرجى تسجيل الدخول أو إنشاء حساب مواطن للمشاركة في الإبلاغ عن الانتهاكات البيئية وحماية بيئة العراق.'
+            );
+          }}
+          onOpenPassportModal={() => {
+            handleRequireAuth(
+              () => setPassportModalOpen(true),
+              'login',
+              'جواز نَفَس البيئي مخصص للمواطنين المسجلين لجمع نقاط الأثر ونيل الأوسمة والشهادات.'
+            );
+          }}
+        />
+      )}
 
       {/* Pattern #7: Physical Push-Over Secondary Navigation Drawer */}
       <PushOverDrawer

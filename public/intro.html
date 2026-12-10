@@ -188,6 +188,7 @@ h1{margin:0;font-family:"Traditional Arabic","Times New Roman",serif;font-size:c
   const home = document.querySelector('#home');
   const preview = document.querySelector('#preview');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const forcePlay = new URLSearchParams(window.location.search).get('force') === '1';
   const destination = home.getAttribute('href').trim() || './';
   const duration = 6500;
   let timer;
@@ -236,7 +237,7 @@ h1{margin:0;font-family:"Traditional Arabic","Times New Roman",serif;font-size:c
     }
   });
 
-  if (motion.matches) {
+  if (motion.matches && !forcePlay) {
     home.textContent = 'دخول الموقع';
     notifyParent();
   } else {

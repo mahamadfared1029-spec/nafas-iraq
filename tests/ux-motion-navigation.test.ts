@@ -83,4 +83,21 @@ describe('NAFAS 35-Pattern UX, Motion Physics & Navigation Suite', () => {
     expect(cssSrc).toContain('.nafas-touch-target');
     expect(cssSrc).toContain('prefers-reduced-motion: reduce');
   });
+
+  it('mounts NafasIntroOverlay and BottomNav outside the transformed motion stage and supports forced replay', () => {
+    const pageSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/app/page.tsx'), 'utf8');
+    const introIdx = pageSrc.indexOf('<NafasIntroOverlay />');
+    const motionOpenIdx = pageSrc.indexOf('<motion.div');
+    const motionCloseIdx = pageSrc.indexOf('</motion.div>');
+    const bottomNavIdx = pageSrc.indexOf('<BottomNav');
+
+    expect(introIdx).toBeGreaterThan(-1);
+    expect(motionOpenIdx).toBeGreaterThan(-1);
+    expect(motionCloseIdx).toBeGreaterThan(motionOpenIdx);
+    expect(introIdx).toBeLessThan(motionOpenIdx);
+    expect(bottomNavIdx).toBeGreaterThan(motionCloseIdx);
+
+    const introHtml = fs.readFileSync(path.join(ROOT_DIR, 'public/intro.html'), 'utf8');
+    expect(introHtml).toContain("get('force') === '1'");
+  });
 });
