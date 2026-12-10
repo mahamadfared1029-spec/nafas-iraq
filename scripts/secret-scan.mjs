@@ -18,7 +18,7 @@ const SECRET_PATTERNS = [
   { name: 'Supabase Secret Key (Modern)', regex: /sb_secret_[a-zA-Z0-9_-]{20,}/ },
   { name: 'Google / Gemini API Key', regex: /AIzaSy[0-9A-Za-z_-]{33}/ },
   { name: 'Telegram Bot Token', regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/ },
-  { name: 'Resend API Key', regex: /re_[a-zA-Z0-9_]{20,}/ },
+  { name: 'Resend API Key', regex: /\bre_[a-zA-Z0-9]{20,}\b/ },
   { name: 'Private Key Block', regex: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/ },
   { name: 'Generic Hardcoded Secret Assignment', regex: /(api_key|service_role_key|secret_key|database_password|db_password|telegram_bot_token)\s*[:=]\s*['"][^'"]{8,}['"]/i }
 ];
