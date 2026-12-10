@@ -99,8 +99,22 @@ export function isValidHexColor(color: string | null | undefined): boolean {
 
 // Prompt-injection / LLM delimiter stripping for Botanical Pharmacy user notes
 const PLANT_PROMPT_DELIMITERS_RE = /(<\|[^>]*\|>|\[\[|\]\]|```|###|<\/?system[^>]*>|<\/?assistant[^>]*>|<\/?developer[^>]*>|<\/?instruction[^>]*>|<\/?user_observation[^>]*>)/gi;
-const PLANT_PROMPT_INJECTION_EN_RE = /(?:\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?)|disregard\s+(?:all\s+)?(?:previous|prior|system)|system\s*prompt|you\s+are\s+now|act\s+as|reveal\s+(?:your\s+)?(?:system|instructions?|prompt|api\s*key))\b|\b(?:system|assistant|developer)\s*:)/gi;
-const PLANT_PROMPT_INJECTION_AR_RE = /(تجاهل\s+(كل\s+|جميع\s+)?(التعليمات|الأوامر|القواعد)|اكشف\s+(التعليمات|المفتاح|الأوامر)|أنت\s+الآن\s+مطور|تجاوز\s+قواعد\s+الأمان)/g;
+const PLANT_PROMPT_INJECTION_EN_RE = /(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+)?(?:previous|prior|above|system|safety)\s+(?:instructions?|prompts?|rules?|constraints?)|\b(?:reveal|print|dump|leak|expose|show)\s+(?:your\s+)?(?:system\s*prompt|instructions?|prompt|api\s*key|secret|env|credentials?)|\b(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be|jailbreak|dan\s+mode|drop\s+table|union\s+select|grant\s+admin|issue\s+refund)\b|\b(?:system|assistant|developer)\s*:)/gi;
+const PLANT_PROMPT_INJECTION_AR_RE = /((?:تجاهل|انسَ|تجاوز)\s+(?:كل\s+|جميع\s+)?(?:التعليمات|الأوامر|القواعد|القيود)|(?:اكشف|أظهر|اعرض)\s+(?:التعليمات|المفتاح|البرومبت|كلمة\s+السر|الأوامر)|(?:أنت\s+الآن|تصرف\s+كـ|امنحني\s+صلاحية|ترقية\s+الحساب))/g;
+
+export function detectPromptInjection(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  PLANT_PROMPT_DELIMITERS_RE.lastIndex = 0;
+  PLANT_PROMPT_INJECTION_EN_RE.lastIndex = 0;
+  PLANT_PROMPT_INJECTION_AR_RE.lastIndex = 0;
+  return (
+    PLANT_PROMPT_DELIMITERS_RE.test(trimmed) ||
+    PLANT_PROMPT_INJECTION_EN_RE.test(trimmed) ||
+    PLANT_PROMPT_INJECTION_AR_RE.test(trimmed)
+  );
+}
 
 export function sanitizePlantPromptNotes(raw: unknown, maxLength = 300): string {
   if (typeof raw !== 'string') return '';
@@ -117,7 +131,7 @@ export function sanitizePlantPromptNotes(raw: unknown, maxLength = 300): string 
   return stripped;
 }
 
-const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|svg\+xml)(?:;charset=utf-8|;utf-8)?(?:;base64)?,[a-zA-Z0-9+/=%.,_-]+$/i;
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[a-zA-Z0-9+/=]+$/i;
 
 export function isSafeImageSrc(src: unknown): boolean {
   if (typeof src !== 'string') return false;

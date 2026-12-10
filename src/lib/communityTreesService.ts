@@ -183,6 +183,7 @@ export const communityTreesService = {
     const now = new Date().toISOString();
 
     if (isSupabaseConfigured() && input.userId) {
+      assertClientRateLimit('trees:mutate', 10, 60_000);
       const supabase = getSupabaseClient();
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || sessionData?.session?.user?.id !== input.userId) {
@@ -212,7 +213,6 @@ export const communityTreesService = {
         throw new Error(error?.message || 'تعذر حفظ الشجرة في قاعدة البيانات. يرجى المحاولة مجدداً.');
       }
 
-      assertClientRateLimit('trees:mutate', 10, 60_000);
       nafasCache.invalidate('trees:');
       const tree = mapSupabaseRow(data);
       return { tree, source: 'supabase' };

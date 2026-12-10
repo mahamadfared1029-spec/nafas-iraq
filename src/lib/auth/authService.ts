@@ -18,6 +18,7 @@ import { User, Session } from '@supabase/supabase-js';
 import { isSafeName, isSafeHttpUrl, isValidPhone, sanitizeAndTrim, sanitizePhone } from '../security/inputSanitizer';
 import { validateImageFileSync, validateImageMagicBytes } from '../security/imageUploadValidator';
 import { enqueueBackgroundTask } from '../perf/backgroundQueue';
+import { assertClientRateLimit } from '../perf/scalableClient';
 
 export interface AuthUser extends Omit<UserProfile, 'avatarUrl'> {
   avatarUrl?: string | null;
@@ -740,6 +741,13 @@ class NafasAuthService {
       );
     }
 
+    assertClientRateLimit(
+      'auth:signup',
+      10,
+      60_000,
+      'تم إرسال عدة محاولات إنشاء حساب خلال وقت قصير. يرجى الانتظار دقيقة ثم المحاولة مجدداً.'
+    );
+
     const supabase = getSupabaseClient();
 
     // 1. Sign up user through Supabase Auth
@@ -841,6 +849,13 @@ class NafasAuthService {
         'بوابة المصادقة السحابية (Supabase Auth) غير متصلة حالياً. يرجى ضبط المتغيرات البيئية NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY.'
       );
     }
+
+    assertClientRateLimit(
+      'auth:signin',
+      10,
+      60_000,
+      'تم تسجيل عدة محاولات دخول متتالية. يرجى الانتظار دقيقة لحماية الحساب من التخمين.'
+    );
 
     const supabase = getSupabaseClient();
 
@@ -1461,6 +1476,13 @@ class NafasAuthService {
     if (!this.isConfigured()) {
       throw new Error('خدمة استعادة كلمة المرور تتطلب ربط Supabase Auth.');
     }
+
+    assertClientRateLimit(
+      'auth:reset',
+      5,
+      120_000,
+      'تم طلب استعادة كلمة المرور عدة مرات خلال وقت قصير. يرجى الانتظار دقيقتين.'
+    );
 
     const supabase = getSupabaseClient();
     const redirectUrl = typeof window !== 'undefined'

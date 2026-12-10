@@ -16,16 +16,34 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const SECRET_PATTERNS = [
   { name: 'Supabase Service Role Key (Legacy)', regex: /eyJhbGciOi[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*(NlcnZpY2Vfcm9sZ|c2VydmljZV9yb2xl|service_role)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+/ },
   { name: 'Supabase Secret Key (Modern)', regex: /sb_secret_[a-zA-Z0-9_-]{20,}/ },
+  { name: 'Google / Gemini API Key', regex: /AIzaSy[0-9A-Za-z_-]{33}/ },
+  { name: 'Telegram Bot Token', regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/ },
   { name: 'Resend API Key', regex: /re_[a-zA-Z0-9_]{20,}/ },
   { name: 'Private Key Block', regex: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/ },
-  { name: 'Generic Hardcoded Secret Assignment', regex: /(api_key|service_role_key|secret_key|database_password|db_password)\s*[:=]\s*['"][^'"]{8,}['"]/i }
+  { name: 'Generic Hardcoded Secret Assignment', regex: /(api_key|service_role_key|secret_key|database_password|db_password|telegram_bot_token)\s*[:=]\s*['"][^'"]{8,}['"]/i }
 ];
 
 const ALLOWED_FILES = [
   'scripts/secret-scan.mjs',
+  'scripts/prelaunch-stress-test.mjs',
   '.env.example',
   '.gitleaks.toml'
 ];
+
+const includeOutBundle = process.argv.includes('--include-out');
+
+function collectBundleFiles(dirPath, out = []) {
+  if (!fs.existsSync(dirPath)) return out;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      collectBundleFiles(full, out);
+    } else if (/\.(js|html|json|txt)$/i.test(entry.name)) {
+      out.push(path.relative(REPO_ROOT, full).replace(/\\/g, '/'));
+    }
+  }
+  return out;
+}
 
 try {
   let targetFiles = execSync('git diff --cached --name-only', { cwd: REPO_ROOT, encoding: 'utf8' })
@@ -39,6 +57,10 @@ try {
       .split('\n')
       .map(f => f.trim())
       .filter(f => f.length > 0 && !f.startsWith('node_modules') && !f.startsWith('.git'));
+  }
+
+  if (includeOutBundle) {
+    targetFiles = [...new Set([...targetFiles, ...collectBundleFiles(path.join(REPO_ROOT, 'out'))])];
   }
 
   let violations = [];

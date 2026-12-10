@@ -6,6 +6,18 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders } from '../_shared/cors.ts';
 import { decodeJwtPayload } from '../_shared/jwt.ts';
+import { sendTelegramAlert } from '../_shared/telegram.ts';
+
+function getClientIp(req: Request): string {
+  const xff = req.headers.get('x-forwarded-for');
+  if (xff) {
+    const first = xff.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  return 'unknown';
+}
 
 serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -24,6 +36,37 @@ serve(async (req) => {
         JSON.stringify({ error: 'Server configuration error: missing Supabase service credentials.' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false }
+    });
+
+    const clientIp = getClientIp(req);
+    try {
+      const { data: rlIp } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+        p_bucket: 'provision_founder_ip',
+        p_key: clientIp,
+        p_max_hits: 5,
+        p_window_seconds: 900,
+      });
+      if (rlIp && rlIp.allowed === false) {
+        await sendTelegramAlert({
+          supabaseAdmin: adminClient,
+          eventType: 'FOUNDER_PROVISION_BRUTEFORCE',
+          source: 'provision-founder',
+          title: 'تجاوز حد المحاولات لتفعيل حساب المؤسس',
+          statusCode: 429,
+          actorKey: clientIp,
+          severity: 'critical',
+        });
+        return new Response(
+          JSON.stringify({ error: '429 Too Many Requests: تم تجاوز عدد المحاولات المسموحة. يرجى الانتظار 15 دقيقة.' }),
+          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(rlIp.retry_after_seconds || 900) } }
+        );
+      }
+    } catch {
+      // Proceed gracefully if rate-limit RPC is unavailable
     }
 
     // 1. Authenticate the caller using user JWT
@@ -47,6 +90,23 @@ serve(async (req) => {
         JSON.stringify({ error: '401 Unauthorized: Invalid or expired session token.' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    try {
+      const { data: rlUser } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+        p_bucket: 'provision_founder_user',
+        p_key: user.id,
+        p_max_hits: 5,
+        p_window_seconds: 900,
+      });
+      if (rlUser && rlUser.allowed === false) {
+        return new Response(
+          JSON.stringify({ error: '429 Too Many Requests: تم تجاوز عدد المحاولات المسموحة لهذا الحساب.' }),
+          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(rlUser.retry_after_seconds || 900) } }
+        );
+      }
+    } catch {
+      // non-fatal
     }
 
     // 2. Parse request body for one-time bootstrap token
@@ -84,10 +144,6 @@ serve(async (req) => {
     }
 
     // 5. Unconditionally require verified MFA enrollment (factors check)
-    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
-      auth: { persistSession: false }
-    });
-
     const { data: factorsData, error: factorsError } = await adminClient.auth.admin.mfa.listFactors({
       userId: user.id
     });
@@ -122,6 +178,16 @@ serve(async (req) => {
     });
 
     if (rpcError) {
+      await sendTelegramAlert({
+        supabaseAdmin: adminClient,
+        eventType: 'FOUNDER_PROVISION_FAILED',
+        source: 'provision-founder',
+        title: 'فشل محاولة تفعيل حساب المؤسس',
+        statusCode: 403,
+        actorKey: user.id,
+        severity: 'critical',
+        details: { reason: rpcError.message, clientIp },
+      });
       return new Response(
         JSON.stringify({ error: `فشل اعتماد الحساب الإداري: ${rpcError.message}` }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

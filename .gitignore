@@ -36,6 +36,7 @@ supabase/.temp/
 # credentials and test scripts
 scripts/*live*
 scripts/*test*
+!scripts/prelaunch-stress-test.mjs
 scripts/*verify*
 scripts/*supabase*
 *.secret

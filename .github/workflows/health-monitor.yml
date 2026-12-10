@@ -1,0 +1,23 @@
+name: NAFAS Cloud Health & Latency Monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  probe-health:
+    name: Probe Supabase Health Monitor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Health Monitor Endpoint
+        run: |
+          BODY=$(curl -sS -w "\n%{http_code}" --max-time 15 "https://ucaavthzcmobobilbmqu.supabase.co/functions/v1/health-monitor")
+          CODE=$(echo "$BODY" | tail -n1)
+          JSON=$(echo "$BODY" | sed '$d')
+          echo "HTTP Status: $CODE"
+          echo "Response: $JSON"
+          if [ "$CODE" != "200" ]; then
+            echo "Health probe failed with status $CODE"
+            exit 1
+          fi

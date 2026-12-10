@@ -6,6 +6,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders } from '../_shared/cors.ts';
+import { sendTelegramAlert } from '../_shared/telegram.ts';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB strict decoded image cap
 const MAX_IMAGE_BASE64_LENGTH = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
@@ -124,6 +125,23 @@ function verifyBase64ImageMagicBytes(rawBase64: string, declaredMime: string): b
   }
 }
 
+function detectPromptInjection(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const patterns = [
+    /\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+)?(?:previous|prior|above|system|safety)\s+(?:instructions?|prompts?|rules?|constraints?)\b/i,
+    /\b(?:reveal|print|dump|leak|expose|show)\s+(?:your\s+)?(?:system\s*prompt|instructions?|api\s*key|secret|env|credentials?)\b/i,
+    /\b(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be|jailbreak|dan\s+mode)\b/i,
+    /<\|[^>]*\|>|<\/?(?:system|assistant|developer|instruction|user_observation)[^>]*>/i,
+    /\b(?:drop\s+table|union\s+select|grant\s+admin|set\s+role\s*=\s*['"]?admin|issue\s+refund)\b/i,
+    /(?:تجاهل|انسَ|تجاوز)\s+(?:كل\s+|جميع\s+)?(?:التعليمات|الأوامر|القواعد|القيود)/,
+    /(?:اكشف|أظهر|اعرض)\s+(?:التعليمات|المفتاح|البرومبت|كلمة\s+السر|الأوامر)/,
+    /(?:أنت\s+الآن|تصرف\s+كـ|امنحني\s+صلاحية|ترقية\s+الحساب)/,
+  ];
+  return patterns.some((re) => re.test(trimmed));
+}
+
 function sanitizeUserObservation(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw
@@ -140,7 +158,15 @@ function sanitizeUserObservation(raw: unknown): string {
 
 function sanitizeDiagnosisField(val: unknown, fallback = '', maxLen = 600): string {
   if (typeof val !== 'string') return fallback;
-  return val.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLen) || fallback;
+  return (
+    val
+      .replace(/<\s*(script|style|iframe|object|embed)[^>]*>.*?<\s*\/\s*\1\s*>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen) || fallback
+  );
 }
 
 serve(async (req) => {
@@ -159,6 +185,7 @@ serve(async (req) => {
   let quotaUserId = '';
   let quotaDateUtc = '';
   let quotaConsumed = false;
+  const startedAt = performance.now();
 
   try {
     const nowMs = Date.now();
@@ -187,6 +214,35 @@ serve(async (req) => {
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY') || '';
+
+    const adminClient =
+      supabaseUrl && supabaseServiceKey
+        ? createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } })
+        : null;
+
+    if (adminClient) {
+      try {
+        const { data: ipRl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+          p_bucket: 'analyze_plant_ip',
+          p_key: clientIp,
+          p_max_hits: MAX_BURST_PER_IP_PER_MIN,
+          p_window_seconds: 60,
+        });
+        if (ipRl && ipRl.allowed === false) {
+          return jsonResponse(
+            {
+              error: 'RATE_LIMITED',
+              retryAfterSeconds: ipRl.retry_after_seconds || 60,
+              message: 'عدد الطلبات مرتفع جداً من اتصالك الحالي. يرجى الانتظار دقيقة ثم المحاولة مجدداً.',
+            },
+            429,
+            { 'Retry-After': String(ipRl.retry_after_seconds || 60) }
+          );
+        }
+      } catch {
+        // Fallback to in-memory limiter if RPC is temporarily unavailable
+      }
+    }
 
     if (!geminiApiKey) {
       return jsonResponse(
@@ -226,7 +282,7 @@ serve(async (req) => {
       );
     }
 
-    // 1b. Per-user burst rate limit (sliding window)
+    // 1b. Per-user burst rate limit (sliding window + durable Postgres counter)
     const userBurst = checkSlidingWindowBurst(
       userBurstRequests,
       user.id,
@@ -245,46 +301,31 @@ serve(async (req) => {
       );
     }
 
-    // 2. Atomically consume daily per-user quota (5 scans/day) BEFORE calling Gemini
-    let remainingToday = MAX_DAILY_SCANS_PER_USER;
-    const todayUtc = new Date().toISOString().slice(0, 10);
-    const adminClient = supabaseServiceKey
-      ? createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } })
-      : null;
-
     if (adminClient) {
-      quotaAdminClient = adminClient;
-      quotaUserId = user.id;
-      quotaDateUtc = todayUtc;
       try {
-        const { data: quotaData, error: quotaErr } = await adminClient.rpc('rpc_consume_plant_ai_quota', {
-          p_user_id: user.id,
-          p_usage_date: todayUtc,
-          p_daily_limit: MAX_DAILY_SCANS_PER_USER,
+        const { data: userRl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+          p_bucket: 'analyze_plant_user',
+          p_key: user.id,
+          p_max_hits: MAX_BURST_PER_USER_PER_MIN,
+          p_window_seconds: 60,
         });
-
-        if (!quotaErr && quotaData) {
-          if (quotaData.allowed === false) {
-            return jsonResponse(
-              {
-                error: 'QUOTA_EXCEEDED',
-                remainingToday: 0,
-                message: `وصلت إلى الحد اليومي المسموح (${MAX_DAILY_SCANS_PER_USER} فحوصات يومياً). يمكنك المحاولة غداً أو استخدام الفحص الموجّه بالأعراض.`,
-              },
-              429
-            );
-          }
-          quotaConsumed = Boolean(quotaData.allowed);
-          if (typeof quotaData.remaining === 'number') {
-            remainingToday = quotaData.remaining;
-          }
+        if (userRl && userRl.allowed === false) {
+          return jsonResponse(
+            {
+              error: 'RATE_LIMITED',
+              retryAfterSeconds: userRl.retry_after_seconds || 60,
+              message: 'تم إرسال عدة طلبات متتالية بسرعة. يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.',
+            },
+            429,
+            { 'Retry-After': String(userRl.retry_after_seconds || 60) }
+          );
         }
       } catch {
-        // Proceed gracefully if quota RPC is not yet migrated
+        // Fallback to in-memory limiter
       }
     }
 
-    // 3. Validate request payload size, JSON structure, MIME allowlist, base64/byte size, and magic bytes
+    // 2. Parse & validate payload BEFORE consuming daily quota (prevents quota waste on invalid/injected inputs)
     const contentLengthHeader = req.headers.get('content-length');
     if (contentLengthHeader) {
       const declaredLen = Number(contentLengthHeader);
@@ -317,6 +358,28 @@ serve(async (req) => {
     } catch {
       return jsonResponse(
         { error: 'INVALID_INPUT', message: 'تعذّر قراءة بيانات الطلب (JSON غير صالح).' },
+        400
+      );
+    }
+
+    if (detectPromptInjection(body.notes)) {
+      if (adminClient) {
+        await sendTelegramAlert({
+          supabaseAdmin: adminClient,
+          eventType: 'PROMPT_INJECTION_BLOCKED',
+          source: 'analyze-plant',
+          title: 'محاولة حقن أوامر (Prompt Injection) في الصيدلية النباتية',
+          statusCode: 400,
+          actorKey: user.id,
+          severity: 'warning',
+          details: { clientIp },
+        });
+      }
+      return jsonResponse(
+        {
+          error: 'PROMPT_INJECTION_BLOCKED',
+          message: 'تم رفض الملاحظة لاحتوائها على صيغة أوامر غير مسموحة. يرجى وصف أعراض النبات فقط.',
+        },
         400
       );
     }
@@ -419,6 +482,41 @@ serve(async (req) => {
         },
         400
       );
+    }
+
+    // 3b. Atomically consume daily per-user quota (5 scans/day) AFTER payload & magic-byte validation
+    let remainingToday = MAX_DAILY_SCANS_PER_USER;
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (adminClient) {
+      quotaAdminClient = adminClient;
+      quotaUserId = user.id;
+      quotaDateUtc = todayUtc;
+      try {
+        const { data: quotaData, error: quotaErr } = await adminClient.rpc('rpc_consume_plant_ai_quota', {
+          p_user_id: user.id,
+          p_usage_date: todayUtc,
+          p_daily_limit: MAX_DAILY_SCANS_PER_USER,
+        });
+
+        if (!quotaErr && quotaData) {
+          if (quotaData.allowed === false) {
+            return jsonResponse(
+              {
+                error: 'QUOTA_EXCEEDED',
+                remainingToday: 0,
+                message: `وصلت إلى الحد اليومي المسموح (${MAX_DAILY_SCANS_PER_USER} فحوصات يومياً). يمكنك المحاولة غداً أو استخدام الفحص الموجّه بالأعراض.`,
+              },
+              429
+            );
+          }
+          quotaConsumed = Boolean(quotaData.allowed);
+          if (typeof quotaData.remaining === 'number') {
+            remainingToday = quotaData.remaining;
+          }
+        }
+      } catch {
+        // Proceed gracefully if quota RPC is not yet migrated
+      }
     }
 
     const userNotes = sanitizeUserObservation(body.notes);
@@ -557,11 +655,29 @@ serve(async (req) => {
         healthStatus: 'uncertain',
         confidence: 'متوسطة',
         diseaseOrPestAr: 'راجع التفاصيل أدناه',
-        symptomsAr: rawText.slice(0, 600) || 'تعذّر تنسيق النتيجة، يرجى التقاط صورة أوضح للورقة أو الساق.',
+        symptomsAr: sanitizeDiagnosisField(
+          rawText,
+          'تعذّر تنسيق النتيجة، يرجى التقاط صورة أوضح للورقة أو الساق.',
+          600
+        ),
         organicTreatmentAr: 'يُنصح بعزل النبات مؤقتاً وفحص التربة والتهوية.',
         preventionTipsAr: 'تجنب الإفراط في الري ووفّر إضاءة غير مباشرة مناسبة.',
         toxicityWarningAr: '',
       };
+    }
+
+    const latencyMs = Math.round(performance.now() - startedAt);
+    if (latencyMs > 3000 && adminClient) {
+      await sendTelegramAlert({
+        supabaseAdmin: adminClient,
+        eventType: 'HIGH_LATENCY_SPIKE',
+        source: 'analyze-plant',
+        title: 'ارتفاع زمن استجابة تشخيص النباتات (> 3000ms)',
+        statusCode: 200,
+        latencyMs,
+        actorKey: user.id,
+        severity: 'warning',
+      });
     }
 
     return jsonResponse({ ok: true, remainingToday, diagnosis: parsed }, 200);
@@ -578,6 +694,18 @@ serve(async (req) => {
     }
     console.error('analyze-plant error:', err);
     const status = err?.status === 429 ? 429 : 500;
+    if (status >= 500 && quotaAdminClient) {
+      await sendTelegramAlert({
+        supabaseAdmin: quotaAdminClient,
+        eventType: 'EDGE_FUNCTION_5XX',
+        source: 'analyze-plant',
+        title: 'خطأ خادم 500 في خدمة تشخيص النباتات',
+        statusCode: status,
+        latencyMs: Math.round(performance.now() - startedAt),
+        severity: 'critical',
+        details: { error: err?.message || 'unknown' },
+      });
+    }
     return jsonResponse(
       {
         error: status === 429 ? 'RATE_LIMITED' : 'ANALYSIS_FAILED',

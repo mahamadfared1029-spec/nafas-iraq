@@ -92,6 +92,8 @@ export function getSafeImageExtension(mimeType: string): 'jpg' | 'png' | 'webp' 
   return 'jpg';
 }
 
+const DANGEROUS_EMBEDDED_EXT_RE = /\.(php|phtml|phar|svg|svgz|html|htm|xhtml|js|mjs|cjs|exe|dll|bat|cmd|sh|ps1|jsp|asp|aspx|cgi)(?:\.|$)/i;
+
 function getFileExtension(fileName: string): string | null {
   const trimmed = (fileName || '').trim();
   const lastDot = trimmed.lastIndexOf('.');
@@ -108,6 +110,21 @@ export function validateImageFileSync(
 ): ImageValidationResult {
   if (!file) {
     return { valid: false, error: 'يرجى اختيار ملف صورة صالح.' };
+  }
+
+  const rawName = (file.name || '').trim();
+  if (
+    !rawName ||
+    rawName.includes('..') ||
+    rawName.includes('/') ||
+    rawName.includes('\\') ||
+    /[\u0000-\u001F\u007F]/.test(rawName) ||
+    DANGEROUS_EMBEDDED_EXT_RE.test(rawName)
+  ) {
+    return {
+      valid: false,
+      error: 'اسم الملف غير مسموح به أو يحتوي على امتدادات خطرة مزدوجة.',
+    };
   }
 
   if (!ALLOWED_IMAGE_MIME_TYPES.includes(file.type as AllowedImageMime)) {

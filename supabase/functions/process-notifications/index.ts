@@ -6,6 +6,18 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders } from '../_shared/cors.ts';
 import { decodeJwtPayload } from '../_shared/jwt.ts';
+import { sendTelegramAlert, timingSafeEqual } from '../_shared/telegram.ts';
+
+function getClientIp(req: Request): string {
+  const xff = req.headers.get('x-forwarded-for');
+  if (xff) {
+    const first = xff.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  return 'unknown';
+}
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -39,25 +51,33 @@ serve(async (req) => {
       );
     }
 
-    // 0. Explicit Server-to-Server / Privileged Authorization Check
+    const startedAt = performance.now();
+    const clientIp = getClientIp(req);
+    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false }
+    });
+
+    // 0. Explicit Server-to-Server / Privileged Authorization Check (Constant-time comparison)
     const authHeader = req.headers.get('Authorization') || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const workerSecretHeader = req.headers.get('x-worker-secret') || '';
     const configuredWorkerSecret = Deno.env.get('WORKER_SECRET_KEY') || Deno.env.get('CRON_SECRET') || '';
 
-    const isServiceRole = authHeader === `Bearer ${supabaseServiceKey}`;
-    const isValidWorkerSecret = Boolean(configuredWorkerSecret && workerSecretHeader === configuredWorkerSecret);
+    const isServiceRole = Boolean(bearerToken && timingSafeEqual(bearerToken, supabaseServiceKey));
+    const isValidWorkerSecret = Boolean(
+      configuredWorkerSecret && workerSecretHeader && timingSafeEqual(workerSecretHeader, configuredWorkerSecret)
+    );
     let isSuperAdminAal2 = false;
 
-    if (!isServiceRole && !isValidWorkerSecret && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.replace('Bearer ', '').trim();
+    if (!isServiceRole && !isValidWorkerSecret && bearerToken) {
       try {
         const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY') || '', {
-          global: { headers: { Authorization: `Bearer ${token}` } },
+          global: { headers: { Authorization: `Bearer ${bearerToken}` } },
           auth: { persistSession: false }
         });
         const { data: { user } } = await userClient.auth.getUser();
         if (user) {
-          const jwtPayload = decodeJwtPayload(token);
+          const jwtPayload = decodeJwtPayload(bearerToken);
           const aal =
             (typeof jwtPayload?.aal === 'string' ? jwtPayload.aal : null) ||
             user.app_metadata?.aal ||
@@ -73,15 +93,27 @@ serve(async (req) => {
     }
 
     if (!isServiceRole && !isValidWorkerSecret && !isSuperAdminAal2) {
+      try {
+        const { data: rl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+          p_bucket: 'process_notifications_unauth',
+          p_key: clientIp,
+          p_max_hits: 15,
+          p_window_seconds: 300,
+        });
+        if (rl && rl.allowed === false) {
+          return new Response(
+            JSON.stringify({ error: '429 Too Many Requests: Rate limit exceeded.' }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(rl.retry_after_seconds || 300) } }
+          );
+        }
+      } catch {
+        // non-fatal
+      }
       return new Response(
         JSON.stringify({ error: '401 Unauthorized: Privileged notification worker invocation requires service_role key, valid worker secret, or authenticated super_admin with AAL2.' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-
-    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
-      auth: { persistSession: false }
-    });
 
     // 1. Fetch pending notification events from durable outbox
     const { data: pendingItems, error: fetchError } = await adminClient
@@ -138,6 +170,18 @@ serve(async (req) => {
       const severity = String(payload.severity || 'متوسط');
       const isHazardous = Boolean(payload.isHazardous);
       const isUrgent = isHazardous || payload.severity === 'critical';
+
+      if (isUrgent) {
+        await sendTelegramAlert({
+          supabaseAdmin: adminClient,
+          eventType: 'URGENT_ENV_REPORT',
+          source: 'process-notifications',
+          title: `إنذار بيئي عاجل — بلاغ رقم ${trackingNumber}`,
+          severity: 'critical',
+          cooldownSeconds: 10,
+          details: { category, governorate, neighborhood, severity },
+        });
+      }
 
       const subject = stripHeaderNewlines(
         isUrgent
@@ -248,11 +292,43 @@ serve(async (req) => {
       }
     }
 
+    const latencyMs = Math.round(performance.now() - startedAt);
+    if (latencyMs > 3000) {
+      await sendTelegramAlert({
+        supabaseAdmin: adminClient,
+        eventType: 'HIGH_LATENCY_SPIKE',
+        source: 'process-notifications',
+        title: 'بطء في معالجة إشعارات الخادم (> 3000ms)',
+        statusCode: 200,
+        latencyMs,
+        severity: 'warning',
+        details: { processedCount: results.length },
+      });
+    }
+
     return new Response(
       JSON.stringify({ success: true, processedCount: results.length, details: results }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err: any) {
+    try {
+      const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+      const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+      if (supabaseUrl && supabaseServiceKey) {
+        const errAdmin = createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } });
+        await sendTelegramAlert({
+          supabaseAdmin: errAdmin,
+          eventType: 'EDGE_FUNCTION_5XX',
+          source: 'process-notifications',
+          title: 'خطأ 500 في معالج الإشعارات',
+          statusCode: 500,
+          severity: 'critical',
+          details: { error: err?.message || 'Internal Server Error' },
+        });
+      }
+    } catch {
+      // non-fatal
+    }
     return new Response(
       JSON.stringify({ error: err?.message || 'Internal Server Error' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

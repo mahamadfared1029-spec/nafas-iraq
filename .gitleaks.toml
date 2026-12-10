@@ -28,6 +28,19 @@ tags = ["resend", "api_key"]
 keywords = ["re_"]
 
 [[rules]]
+id = "gemini-google-api-key"
+description = "Google / Gemini API Key"
+regex = '''AIzaSy[0-9A-Za-z_-]{33}'''
+tags = ["gemini", "google", "api_key"]
+keywords = ["AIzaSy"]
+
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram Bot Token"
+regex = '''\b\d{8,10}:[A-Za-z0-9_-]{35}\b'''
+tags = ["telegram", "bot_token"]
+
+[[rules]]
 id = "worker-secret-key-assignment"
 description = "Hardcoded Worker Authorization Secret Key"
 regex = '''(?i)(worker_secret_key|worker_secret)\s*[:=]\s*['"][^'"]{16,}['"]'''

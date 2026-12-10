@@ -853,9 +853,23 @@ export const plantStoreService = {
       throw new Error('السلة فارغة؛ أضف منتجاً واحداً على الأقل لإتمام الطلب.');
     }
 
+    for (const entry of input.items) {
+      if (
+        !entry ||
+        !entry.product ||
+        typeof entry.product.id !== 'string' ||
+        !entry.product.id.trim() ||
+        !Number.isInteger(entry.quantity) ||
+        entry.quantity < 1 ||
+        entry.quantity > 50
+      ) {
+        throw new Error('الكمية المسموحة لكل منتج عدد صحيح بين 1 و 50.');
+      }
+    }
+
     const rpcItems = input.items.map((entry) => ({
-      productId: entry.product.id,
-      quantity: Math.min(50, Math.max(1, Math.floor(entry.quantity || 1))),
+      productId: entry.product.id.trim(),
+      quantity: entry.quantity,
     }));
 
     if (isSupabaseConfigured()) {
