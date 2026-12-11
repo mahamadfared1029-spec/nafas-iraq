@@ -217,5 +217,11 @@ describe('NAFAS Auth Callback, Implicit Flow, Instant Signup & 6-Digit OTP', () 
     );
     expect(resendRes.success).toBe(true);
     await nafasAuth.signOut();
+
+    const overlaySrc = fs.readFileSync(
+      path.resolve(__dirname, '../src/components/intro/NafasIntroOverlay.tsx'),
+      'utf8'
+    );
+    expect(overlaySrc).toContain('nafasAuth.didReturnFromAuthCallback()');
   });
 });

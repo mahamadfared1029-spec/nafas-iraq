@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { getAssetUrl, getBasePath } from '@/lib/basePath';
 import { hasAuthCallbackParams } from '@/lib/auth/authCallback';
+import { nafasAuth } from '@/lib/auth/authService';
 
 export default function NafasIntroOverlay() {
   const [shouldShow, setShouldShow] = useState<boolean | null>(null);
@@ -56,8 +57,11 @@ export default function NafasIntroOverlay() {
     const checkShouldShow = () => {
       if (typeof window === 'undefined') return false;
 
-      // Never obscure returning Supabase auth confirmation / recovery callbacks
-      if (hasAuthCallbackParams(window.location.search, window.location.hash)) {
+      // Never obscure returning Supabase auth confirmation / recovery callbacks (even after URL cleanup)
+      if (
+        nafasAuth.didReturnFromAuthCallback() ||
+        hasAuthCallbackParams(window.location.search, window.location.hash)
+      ) {
         return false;
       }
 

@@ -22,6 +22,7 @@ import { assertClientRateLimit } from '../perf/scalableClient';
 import {
   buildAuthRedirectUrl,
   cleanAuthParamsFromUrl,
+  hasAuthCallbackParams,
   mapAuthCallbackErrorToArabic,
   parseAuthCallbackUrl,
 } from './authCallback';
@@ -80,6 +81,7 @@ class NafasAuthService {
   private listeners: Set<AuthStateListener> = new Set();
   private callbackEvent: AuthCallbackEvent = { status: 'idle' };
   private callbackListeners: Set<AuthCallbackListener> = new Set();
+  private hadAuthCallbackInUrl = false;
   private authSubscription: { unsubscribe: () => void } | null = null;
 
   private constructor() {
@@ -136,6 +138,10 @@ class NafasAuthService {
     return this.callbackEvent;
   }
 
+  public didReturnFromAuthCallback(): boolean {
+    return this.hadAuthCallbackInUrl || this.callbackEvent.status !== 'idle';
+  }
+
   public clearCallbackEvent(): void {
     this.emitCallbackEvent({ status: 'idle' });
   }
@@ -155,6 +161,10 @@ class NafasAuthService {
    */
   private async initializeAuthProvider(): Promise<void> {
     if (typeof window === 'undefined' || !this.isConfigured()) return;
+
+    if (hasAuthCallbackParams(window.location.search, window.location.hash)) {
+      this.hadAuthCallbackInUrl = true;
+    }
 
     try {
       const supabase = getSupabaseClient();
