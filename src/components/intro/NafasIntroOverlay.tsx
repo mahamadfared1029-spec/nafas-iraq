@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { getAssetUrl, getBasePath } from '@/lib/basePath';
+import { hasAuthCallbackParams } from '@/lib/auth/authCallback';
 
 export default function NafasIntroOverlay() {
   const [shouldShow, setShouldShow] = useState<boolean | null>(null);
@@ -54,6 +55,11 @@ export default function NafasIntroOverlay() {
     // Determine whether intro should show automatically
     const checkShouldShow = () => {
       if (typeof window === 'undefined') return false;
+
+      // Never obscure returning Supabase auth confirmation / recovery callbacks
+      if (hasAuthCallbackParams(window.location.search, window.location.hash)) {
+        return false;
+      }
 
       // Explicit trigger in URL: #intro or ?intro=1 always opens intro
       if (window.location.hash === '#intro' || window.location.search.includes('intro=1')) {

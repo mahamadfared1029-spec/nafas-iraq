@@ -19,6 +19,12 @@ import { isSafeName, isSafeHttpUrl, isValidPhone, sanitizeAndTrim, sanitizePhone
 import { validateImageFileSync, validateImageMagicBytes } from '../security/imageUploadValidator';
 import { enqueueBackgroundTask } from '../perf/backgroundQueue';
 import { assertClientRateLimit } from '../perf/scalableClient';
+import {
+  buildAuthRedirectUrl,
+  cleanAuthParamsFromUrl,
+  mapAuthCallbackErrorToArabic,
+  parseAuthCallbackUrl,
+} from './authCallback';
 
 export interface AuthUser extends Omit<UserProfile, 'avatarUrl'> {
   avatarUrl?: string | null;
@@ -57,10 +63,23 @@ export interface MfaEnrollmentResult {
 
 type AuthStateListener = (session: AuthSession | null) => void;
 
+export interface AuthCallbackEvent {
+  status: 'idle' | 'verified' | 'error' | 'recovery';
+  messageAr?: string;
+  errorCode?: string;
+  emailHint?: string;
+}
+
+type AuthCallbackListener = (event: AuthCallbackEvent) => void;
+
+const PENDING_CONFIRM_EMAIL_KEY = 'nafas_pending_confirm_email';
+
 class NafasAuthService {
   private static instance: NafasAuthService;
   private currentSession: AuthSession | null = null;
   private listeners: Set<AuthStateListener> = new Set();
+  private callbackEvent: AuthCallbackEvent = { status: 'idle' };
+  private callbackListeners: Set<AuthCallbackListener> = new Set();
   private authSubscription: { unsubscribe: () => void } | null = null;
 
   private constructor() {
@@ -82,24 +101,74 @@ class NafasAuthService {
   }
 
   /**
-   * Initialize Supabase Auth listener when configured
+   * Store/read last pending confirmation email across in-app redirects
+   */
+  private setPendingConfirmationEmail(email: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (email) {
+        sessionStorage.setItem(PENDING_CONFIRM_EMAIL_KEY, email.trim().toLowerCase());
+      } else {
+        sessionStorage.removeItem(PENDING_CONFIRM_EMAIL_KEY);
+      }
+    } catch (_) {}
+  }
+
+  public getPendingConfirmationEmail(): string {
+    if (typeof window === 'undefined') return '';
+    try {
+      return sessionStorage.getItem(PENDING_CONFIRM_EMAIL_KEY) || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  private emitCallbackEvent(event: AuthCallbackEvent): void {
+    this.callbackEvent = event;
+    this.callbackListeners.forEach((fn) => {
+      try {
+        fn(event);
+      } catch (_) {}
+    });
+  }
+
+  public getCallbackEvent(): AuthCallbackEvent {
+    return this.callbackEvent;
+  }
+
+  public clearCallbackEvent(): void {
+    this.emitCallbackEvent({ status: 'idle' });
+  }
+
+  public onAuthCallbackEvent(listener: AuthCallbackListener): () => void {
+    this.callbackListeners.add(listener);
+    if (this.callbackEvent.status !== 'idle') {
+      listener(this.callbackEvent);
+    }
+    return () => {
+      this.callbackListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Initialize Supabase Auth listener & process email confirmation / OAuth / recovery callbacks
    */
   private async initializeAuthProvider(): Promise<void> {
-    if (!this.isConfigured()) return;
+    if (typeof window === 'undefined' || !this.isConfigured()) return;
 
     try {
       const supabase = getSupabaseClient();
-      
-      // Get current active session from identity provider
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        await this.syncSessionFromSupabase(session);
-      }
 
-      // Listen to server auth changes
+      // 1. Subscribe FIRST so SDK URL token detection or PASSWORD_RECOVERY events are never missed
       const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (session) {
           await this.syncSessionFromSupabase(session);
+          if (event === 'PASSWORD_RECOVERY') {
+            this.emitCallbackEvent({
+              status: 'recovery',
+              messageAr: 'تم التحقق من رابط استعادة كلمة المرور. يرجى تعيين كلمة مرور جديدة لحسابك.',
+            });
+          }
         } else {
           this.currentSession = null;
           this.notifyListeners();
@@ -107,8 +176,129 @@ class NafasAuthService {
       });
 
       this.authSubscription = subscription;
-    } catch (_) {
+
+      // 2. Inspect URL query & hash BEFORE any router strips auth callback params
+      const parsed = parseAuthCallbackUrl(window.location.search, window.location.hash);
+      const emailHint = this.getPendingConfirmationEmail() || undefined;
+
+      if (parsed.kind === 'error') {
+        this.emitCallbackEvent({
+          status: 'error',
+          errorCode: parsed.errorCode,
+          messageAr: parsed.messageAr,
+          emailHint,
+        });
+        cleanAuthParamsFromUrl();
+        return;
+      }
+
+      if (parsed.kind === 'token_hash') {
+        const { data, error } = await supabase.auth.verifyOtp({
+          token_hash: parsed.tokenHash,
+          type: parsed.otpType,
+        });
+        if (error || !data?.session) {
+          this.emitCallbackEvent({
+            status: 'error',
+            errorCode: error?.code || 'otp_verify_failed',
+            messageAr: mapAuthCallbackErrorToArabic(error?.code || '', error?.message || ''),
+            emailHint,
+          });
+          cleanAuthParamsFromUrl();
+          return;
+        }
+        await this.syncSessionFromSupabase(data.session);
+        this.setPendingConfirmationEmail('');
+        if (parsed.otpType === 'recovery') {
+          this.emitCallbackEvent({
+            status: 'recovery',
+            messageAr: 'تم التحقق من رابط استعادة كلمة المرور. يمكنك الآن تعيين كلمة مرور جديدة.',
+          });
+          cleanAuthParamsFromUrl('#reset-password');
+        } else {
+          this.emitCallbackEvent({
+            status: 'verified',
+            messageAr: 'تم تأكيد بريدك الإلكتروني وتسجيل الدخول بنجاح! أهلاً بك في نَفَس.',
+          });
+          cleanAuthParamsFromUrl();
+        }
+        return;
+      }
+
+      if (parsed.kind === 'pkce_code') {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(parsed.code);
+        if (error || !data?.session) {
+          this.emitCallbackEvent({
+            status: 'error',
+            errorCode: error?.code || 'pkce_exchange_failed',
+            messageAr: mapAuthCallbackErrorToArabic(error?.code || '', error?.message || 'code verifier'),
+            emailHint,
+          });
+          cleanAuthParamsFromUrl();
+          return;
+        }
+        await this.syncSessionFromSupabase(data.session);
+        this.setPendingConfirmationEmail('');
+        this.emitCallbackEvent({
+          status: 'verified',
+          messageAr: 'تم تأكيد بريدك الإلكتروني وتسجيل الدخول بنجاح! أهلاً بك في نَفَس.',
+        });
+        cleanAuthParamsFromUrl();
+        return;
+      }
+
+      if (parsed.kind === 'implicit_tokens') {
+        let { data: { session }, error: sessError } = await supabase.auth.getSession();
+        if (!session && parsed.refreshToken) {
+          const restored = await supabase.auth.setSession({
+            access_token: parsed.accessToken,
+            refresh_token: parsed.refreshToken,
+          });
+          session = restored.data.session;
+          sessError = restored.error;
+        }
+        if (sessError || !session) {
+          this.emitCallbackEvent({
+            status: 'error',
+            errorCode: sessError?.code || 'implicit_session_failed',
+            messageAr: mapAuthCallbackErrorToArabic(sessError?.code || '', sessError?.message || ''),
+            emailHint,
+          });
+          cleanAuthParamsFromUrl();
+          return;
+        }
+        await this.syncSessionFromSupabase(session);
+        this.setPendingConfirmationEmail('');
+        if (parsed.authType === 'recovery') {
+          this.emitCallbackEvent({
+            status: 'recovery',
+            messageAr: 'تم التحقق من رابط استعادة كلمة المرور. يمكنك الآن تعيين كلمة مرور جديدة.',
+          });
+          cleanAuthParamsFromUrl('#reset-password');
+        } else {
+          this.emitCallbackEvent({
+            status: 'verified',
+            messageAr: 'تم تأكيد بريدك الإلكتروني وتسجيل الدخول بنجاح! أهلاً بك في نَفَس.',
+          });
+          cleanAuthParamsFromUrl();
+        }
+        return;
+      }
+
+      // 3. Regular load without auth callback params: hydrate active persisted session if present
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        await this.syncSessionFromSupabase(session);
+      }
+    } catch (err: any) {
       this.currentSession = null;
+      if (typeof window !== 'undefined' && parseAuthCallbackUrl(window.location.search, window.location.hash).kind !== 'none') {
+        this.emitCallbackEvent({
+          status: 'error',
+          messageAr: err?.message || 'حدث خطأ أثناء معالجة رابط التأكيد. يرجى إدخال رمز التفعيل المكون من 6 أرقام أو إعادة إرسال الرمز.',
+          emailHint: this.getPendingConfirmationEmail() || undefined,
+        });
+      }
     }
   }
 
@@ -750,11 +940,12 @@ class NafasAuthService {
 
     const supabase = getSupabaseClient();
 
-    // 1. Sign up user through Supabase Auth
+    // 1. Sign up user through Supabase Auth (pass explicit /nafas-iraq/ redirect URL)
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo: buildAuthRedirectUrl(),
         data: {
           full_name: fullName,
           governorate_id: params.governorateId || 'baghdad'
@@ -815,21 +1006,144 @@ class NafasAuthService {
     };
 
     if (authData.session) {
-      this.currentSession = {
-        token: authData.session.access_token,
-        user: userProfile,
-        expiresAt: authData.session.expires_at ? authData.session.expires_at * 1000 : Date.now() + 3600 * 1000
-      };
-      this.notifyListeners();
+      this.setPendingConfirmationEmail('');
+      await this.syncSessionFromSupabase({
+        ...authData.session,
+        user: authData.session.user || authData.user,
+      });
+      if (!this.currentSession) {
+        this.currentSession = {
+          token: authData.session.access_token,
+          user: userProfile,
+          expiresAt: authData.session.expires_at ? authData.session.expires_at * 1000 : Date.now() + 3600 * 1000,
+        };
+        this.notifyListeners();
+      }
+    } else {
+      this.setPendingConfirmationEmail(email);
     }
 
     return {
       success: true,
       hasSession: Boolean(authData.session),
-      user: userProfile,
-      messageAr: authData.session 
-        ? 'تم إنشاء الحساب وتسجيل الدخول بنجاح!' 
-        : 'تم إنشاء الحساب بنجاح! يرجى فتح بريدك الإلكتروني والضغط على رابط التأكيد لتفعيل الحساب، ثم تسجيل الدخول.'
+      user: this.currentSession?.user || userProfile,
+      messageAr: authData.session
+        ? 'تم إنشاء الحساب وتسجيل الدخول بنجاح!'
+        : 'تم إرسال رمز التفعيل ورابط التأكيد إلى بريدك الإلكتروني. يمكنك إدخال الرمز المكون من 6 أرقام هنا مباشرة دون مغادرة المتصفح.'
+    };
+  }
+
+  /**
+   * Verify 6-digit email OTP code directly inside the app (no browser switching needed)
+   */
+  public async verifyEmailOtp(email: string, token: string): Promise<{ success: boolean; user: UserProfile; messageAr: string }> {
+    const cleanEmail = sanitizeAndTrim(email || '', 254).toLowerCase();
+    const cleanToken = (token || '').replace(/\D/g, '').trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('يرجى إدخال البريد الإلكتروني المسجل.');
+    }
+    if (cleanToken.length < 6 || cleanToken.length > 8) {
+      throw new Error('يرجى إدخال رمز التفعيل المرسل إلى بريدك الإلكتروني (6 أرقام).');
+    }
+    if (!this.isConfigured()) {
+      throw new Error('التحقق من الرمز يتطلب اتصالاً نشطاً بـ Supabase Auth.');
+    }
+
+    assertClientRateLimit(
+      'auth:verify-otp',
+      10,
+      60_000,
+      'محاولات تحقق متعددة. يرجى الانتظار دقيقة ثم المحاولة مجدداً.'
+    );
+
+    const supabase = getSupabaseClient();
+    let result = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'signup'
+    });
+
+    if (result.error) {
+      const msg = (result.error.message || '').toLowerCase();
+      if (!msg.includes('rate limit') && !msg.includes('expired')) {
+        const fallback = await supabase.auth.verifyOtp({
+          email: cleanEmail,
+          token: cleanToken,
+          type: 'email'
+        });
+        if (!fallback.error && fallback.data?.session) {
+          result = fallback;
+        }
+      }
+    }
+
+    if (result.error || !result.data?.session) {
+      const errMsg = (result.error?.message || '').toLowerCase();
+      if (errMsg.includes('expired') || errMsg.includes('invalid')) {
+        throw new Error('رمز التفعيل غير صحيح أو انتهت صلاحيته. اضغط «إعادة إرسال رمز التفعيل» للحصول على رمز جديد.');
+      }
+      throw new Error(`تعذّر التحقق من الرمز: ${result.error?.message || 'فشل التحقق'}`);
+    }
+
+    await this.syncSessionFromSupabase({
+      ...result.data.session,
+      user: result.data.session.user || result.data.user!,
+    });
+    this.setPendingConfirmationEmail('');
+    this.clearCallbackEvent();
+
+    const verifiedUser = this.getCurrentUser();
+    if (!verifiedUser) {
+      throw new Error('تم التحقق لكن تعذّر تحميل بيانات الحساب.');
+    }
+
+    return {
+      success: true,
+      user: verifiedUser,
+      messageAr: 'تم تأكيد بريدك الإلكتروني وتسجيل الدخول بنجاح!'
+    };
+  }
+
+  /**
+   * Resend confirmation email + 6-digit OTP code
+   */
+  public async resendSignupConfirmation(email: string): Promise<{ success: boolean; messageAr: string }> {
+    const cleanEmail = sanitizeAndTrim(email || '', 254).toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('يرجى إدخال بريد إلكتروني صالح لإعادة إرسال التفعيل.');
+    }
+    if (!this.isConfigured()) {
+      throw new Error('إعادة إرسال التفعيل تتطلب اتصالاً نشطاً بـ Supabase Auth.');
+    }
+
+    assertClientRateLimit(
+      'auth:resend-signup',
+      4,
+      60_000,
+      'تم إرسال رسالة تفعيل قبل قليل. يرجى الانتظار دقيقة ثم المحاولة مجدداً.'
+    );
+
+    this.setPendingConfirmationEmail(cleanEmail);
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: cleanEmail,
+      options: {
+        emailRedirectTo: buildAuthRedirectUrl(),
+      },
+    });
+
+    if (error) {
+      if (error.status === 429 || error.message?.toLowerCase().includes('only request this after')) {
+        throw new Error('يرجى الانتظار 60 ثانية قبل طلب رسالة تفعيل جديدة.');
+      }
+      throw new Error(`تعذّر إعادة إرسال رمز التفعيل: ${error.message}`);
+    }
+
+    return {
+      success: true,
+      messageAr: 'تم إرسال رسالة تفعيل جديدة تحتوي على رابط التأكيد ورمز التحقق إلى بريدك الإلكتروني.',
     };
   }
 
@@ -1485,9 +1799,7 @@ class NafasAuthService {
     );
 
     const supabase = getSupabaseClient();
-    const redirectUrl = typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname.replace(/\/$/, '')}/#reset-password`
-      : 'https://mahamadfared1029-spec.github.io/nafas-iraq/#reset-password';
+    const redirectUrl = buildAuthRedirectUrl('#reset-password');
 
     const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
       redirectTo: redirectUrl

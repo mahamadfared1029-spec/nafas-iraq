@@ -33,6 +33,7 @@ import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 export type AuthModalMode = 
   | 'login' 
   | 'register' 
+  | 'verify-email'
   | 'forgot' 
   | 'reset-password' 
   | 'mfa-challenge' 
@@ -44,6 +45,8 @@ interface AuthModalProps {
   onAuthSuccess?: () => void;
   initialMode?: AuthModalMode;
   notice?: string | null;
+  initialEmail?: string | null;
+  initialError?: string | null;
 }
 
 function getFormattedQrCode(raw: string): string {
@@ -67,7 +70,15 @@ function getFormattedQrCode(raw: string): string {
   return `data:image/svg+xml;utf-8,${encodeURIComponent(svgContent)}`;
 }
 
-export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login', notice }: AuthModalProps) {
+export function AuthModal({
+  isOpen,
+  onClose,
+  onAuthSuccess,
+  initialMode = 'login',
+  notice,
+  initialEmail,
+  initialError
+}: AuthModalProps) {
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   
   // Form fields
@@ -109,8 +120,11 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const [googleAvailable, setGoogleAvailable] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [unconfirmedEmailPrompt, setUnconfirmedEmailPrompt] = useState(false);
   const { shakeClassName, shakeKey } = useErrorShake(error);
-  const modeIndex = ['login', 'register', 'forgot', 'reset-password', 'mfa-challenge', 'mfa-enroll'].indexOf(mode);
+  const modeIndex = ['login', 'register', 'verify-email', 'forgot', 'reset-password', 'mfa-challenge', 'mfa-enroll'].indexOf(mode);
   const slideClassName = useDirectionalSlide(modeIndex >= 0 ? modeIndex : 0);
 
   // Check if Google Provider is configured and operational on Supabase
@@ -142,15 +156,29 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   // Sync mode with prop changes & reset transient messages when modal opens
   useEffect(() => {
     if (isOpen) {
-      setError(null);
+      setError(initialError || null);
       setSuccessMessage(null);
       setLoading(false);
       setGoogleLoading(false);
+      setOtpCode('');
+      setUnconfirmedEmailPrompt(false);
+      if (initialEmail) {
+        setEmail(initialEmail);
+      } else if (!email) {
+        const pending = nafasAuth.getPendingConfirmationEmail();
+        if (pending) setEmail(pending);
+      }
       if (initialMode) {
         setMode(initialMode);
       }
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, initialEmail, initialError]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -202,6 +230,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setUnconfirmedEmailPrompt(false);
     setLoading(true);
     try {
       const res = await nafasAuth.signIn({ email, password });
@@ -218,9 +247,13 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       setTimeout(() => {
         onClose();
         onAuthSuccess?.();
-      }, 450);
+      }, 350);
     } catch (err: any) {
-      setError(err?.message || 'فشل تسجيل الدخول. يرجى التحقق من البيانات.');
+      const msg = err?.message || 'فشل تسجيل الدخول. يرجى التحقق من البيانات.';
+      setError(msg);
+      if (msg.includes('بانتظار التفعيل')) {
+        setUnconfirmedEmailPrompt(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -258,6 +291,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
     if (!agreeTerms) {
       setError('يرجى الموافقة على ميثاق حماية البيئة وسياسة الاستخدام.');
       return;
@@ -267,26 +301,62 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
       setError('يرجى إدخال اسم ثلاثي صالح (3 إلى 80 حرفاً) دون رموز غير مسموحة.');
       return;
     }
+    const cleanEmail = sanitizeAndTrim(email, 254);
+    setEmail(cleanEmail);
     setLoading(true);
     try {
       const res = await nafasAuth.signUp({
-        email: sanitizeAndTrim(email, 254),
+        email: cleanEmail,
         password,
         fullName: cleanFullName,
         governorateId
       });
-      setSuccessMessage(res.messageAr);
       if (res.hasSession || nafasAuth.isAuthenticated()) {
-        setTimeout(() => {
-          onClose();
-          onAuthSuccess?.();
-        }, 500);
-      } else {
-        // Email confirmation required by Supabase: keep modal open and switch to login mode
-        setMode('login');
+        // Confirm email is disabled or instant session granted: log in & close immediately
+        setError(null);
+        setSuccessMessage(null);
+        onClose();
+        onAuthSuccess?.();
+        return;
       }
+      // Confirm email is enabled: transition cleanly to 6-digit OTP & resend screen
+      setOtpCode('');
+      setMode('verify-email');
+      setSuccessMessage(res.messageAr);
     } catch (err: any) {
       setError(err?.message || 'فشل إنشاء الحساب.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await nafasAuth.verifyEmailOtp(email, otpCode);
+      setSuccessMessage(res.messageAr);
+      setTimeout(() => {
+        onClose();
+        onAuthSuccess?.();
+      }, 300);
+    } catch (err: any) {
+      setError(err?.message || 'تعذّر التحقق من رمز التفعيل.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await nafasAuth.resendSignupConfirmation(email);
+      setSuccessMessage(res.messageAr);
+      setResendCooldown(30);
+    } catch (err: any) {
+      setError(err?.message || 'تعذّر إعادة إرسال رسالة التفعيل.');
     } finally {
       setLoading(false);
     }
@@ -388,6 +458,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
             {mode === 'login' && 'تسجيل الدخول إلى نَفَس'}
             {mode === 'mfa-challenge' && 'التحقق الثنائي المشدد (MFA)'}
             {mode === 'register' && 'انضم إلى حماة بيئة العراق'}
+            {mode === 'verify-email' && 'تأكيد البريد الإلكتروني'}
             {mode === 'forgot' && 'استعادة كلمة المرور'}
             {mode === 'reset-password' && 'تعيين كلمة مرور جديدة'}
             {mode === 'mfa-enroll' && 'إعداد المصادقة متعددة العوامل (TOTP)'}
@@ -408,9 +479,25 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
           )}
 
           {error && (
-            <div key={shakeKey} className={`mb-4 p-3 bg-red-50 border border-red-300 rounded-xl flex items-start gap-2.5 text-xs text-red-700 ${shakeClassName}`}>
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
-              <span>{error}</span>
+            <div key={shakeKey} className={`mb-4 p-3 bg-red-50 border border-red-300 rounded-xl space-y-2 text-xs text-red-700 ${shakeClassName}`}>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                <span>{error}</span>
+              </div>
+              {unconfirmedEmailPrompt && mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setUnconfirmedEmailPrompt(false);
+                    setMode('verify-email');
+                  }}
+                  className="w-full py-2 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>إدخال رمز التفعيل (6 أرقام) أو إعادة إرسال الرابط</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -768,6 +855,90 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess, initialMode = 'login
                 </button>
               </form>
             </div>
+          )}
+
+          {/* 3B. VERIFY EMAIL (6-DIGIT OTP OR 1-CLICK RESEND) */}
+          {mode === 'verify-email' && (
+            <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
+              <div className="p-3.5 bg-[#F7F1E7] border border-[#62467D]/25 rounded-2xl space-y-1.5 text-xs text-[#222238] leading-relaxed">
+                <p className="font-bold text-[#62467D] flex items-center gap-1.5">
+                  <Mail className="w-4 h-4" />
+                  <span>فعّل حسابك مباشرة دون مغادرة الصفحة</span>
+                </p>
+                <p className="text-[#6B463B]">
+                  افتح بريدك الإلكتروني (أو مجلد الرسائل غير المرغوب فيها Spam) وأدخل رمز التحقق المكون من 6 أرقام هنا، أو اضغط على رابط التفعيل في الرسالة.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#6B463B] mb-1">
+                  البريد الإلكتروني المسجل
+                </label>
+                <div className="relative">
+                  <Mail className="absolute right-3.5 top-3 w-4 h-4 text-gray-400 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    maxLength={254}
+                    value={email}
+                    onChange={(e) => setEmail(sanitizeTextInput(e.target.value, 254))}
+                    placeholder="name@example.com"
+                    className="w-full pr-10 pl-3.5 py-2.5 text-sm bg-[#F7F1E7]/40 border border-[#E5DCCD] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#62467D] text-[#222238]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#6B463B] mb-1.5 text-center">
+                  رمز التفعيل من البريد (6 أرقام)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="000000"
+                  className="w-full text-center tracking-[0.45em] font-mono font-bold text-xl py-3 bg-[#F7F1E7]/50 border-2 border-[#62467D]/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#62467D] text-[#222238]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || otpCode.length < 6 || !email}
+                className="w-full min-h-[44px] py-3 bg-[#2E6F40] hover:bg-[#255933] text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>تأكيد الرمز والدخول فوراً</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResendConfirmation}
+                disabled={loading || resendCooldown > 0 || !email}
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl border border-[#62467D]/35 bg-[#F7F1E7]/60 hover:bg-[#F7F1E7] text-[#62467D] text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>
+                  {resendCooldown > 0
+                    ? `تم الإرسال — يمكنك إعادة الطلب بعد ${resendCooldown} ثانية`
+                    : 'إعادة إرسال رمز التفعيل'}
+                </span>
+              </button>
+
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setMode('login');
+                  }}
+                  className="text-xs text-gray-500 hover:underline"
+                >
+                  العودة إلى تسجيل الدخول
+                </button>
+              </div>
+            </form>
           )}
 
           {/* 4. FORGOT PASSWORD (REQUEST RECOVERY) */}

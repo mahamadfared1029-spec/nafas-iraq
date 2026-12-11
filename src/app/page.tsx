@@ -33,7 +33,7 @@ import { PlantStoreView } from '@/components/store/PlantStoreView';
 import { StoreCheckoutDrawer } from '@/components/store/StoreCheckoutDrawer';
 import { EnvironmentalReport, IssuedCertificate, UserProfile } from '@/types';
 import { getBasePath, getAssetUrl } from '@/lib/basePath';
-import { nafasAuth } from '@/lib/auth/authService';
+import { nafasAuth, AuthCallbackEvent } from '@/lib/auth/authService';
 import { useNafas } from '@/lib/store';
 import { withInstantViewSwitch } from '@/lib/ui/motionHacks';
 import {
@@ -55,7 +55,11 @@ import {
   ShieldCheck,
   Droplets,
   GraduationCap,
-  ShoppingBag
+  ShoppingBag,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw,
+  X
 } from 'lucide-react';
 
 const VALID_VIEWS = [
@@ -132,6 +136,9 @@ export default function HomePage() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authPrefillEmail, setAuthPrefillEmail] = useState<string | null>(null);
+  const [authPrefillError, setAuthPrefillError] = useState<string | null>(null);
+  const [authCallbackBanner, setAuthCallbackBanner] = useState<AuthCallbackEvent | null>(null);
   const [commandCenterOpen, setCommandCenterOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<EnvironmentalReport | null>(null);
   const [selectedCertificate, setSelectedCertificate] = useState<IssuedCertificate | null>(null);
@@ -161,6 +168,41 @@ export default function HomePage() {
       }
     });
     return unsub;
+  }, []);
+
+  // Listen to returning email confirmation / OAuth / password recovery callbacks
+  useEffect(() => {
+    let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = nafasAuth.onAuthCallbackEvent((ev) => {
+      if (dismissTimer) {
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+      }
+      if (ev.status === 'idle') {
+        setAuthCallbackBanner(null);
+        return;
+      }
+      if (ev.status === 'recovery') {
+        setAuthCallbackBanner(null);
+        setAuthPrefillEmail(null);
+        setAuthPrefillError(null);
+        setAuthNotice(ev.messageAr || null);
+        setAuthModalMode('reset-password');
+        setAuthModalOpen(true);
+        return;
+      }
+      setAuthCallbackBanner(ev);
+      if (ev.status === 'verified') {
+        dismissTimer = setTimeout(() => {
+          setAuthCallbackBanner(null);
+          nafasAuth.clearCallbackEvent();
+        }, 6500);
+      }
+    });
+    return () => {
+      if (dismissTimer) clearTimeout(dismissTimer);
+      unsub();
+    };
   }, []);
 
   // Sync with browser back navigation, initial hash, and refresh
@@ -420,6 +462,73 @@ export default function HomePage() {
         onTouchStart={handleStageTouchStart}
         onTouchEnd={handleStageTouchEnd}
       >
+        {/* Email Confirmation / Callback Status Banner (Never Fails Silently) */}
+        {authCallbackBanner && (
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3">
+            {authCallbackBanner.status === 'error' ? (
+              <div
+                role="alert"
+                className="p-4 rounded-2xl bg-red-50 border-2 border-red-200 text-red-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 text-xs sm:text-sm leading-relaxed">
+                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-black text-red-950">تعذّر إكمال تأكيد البريد الإلكتروني</p>
+                    <p className="text-red-800 mt-0.5">{authCallbackBanner.messageAr}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthPrefillEmail(authCallbackBanner.emailHint || null);
+                      setAuthPrefillError(authCallbackBanner.messageAr || null);
+                      setAuthNotice(null);
+                      setAuthModalMode('verify-email');
+                      setAuthModalOpen(true);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>إعادة إرسال رمز التفعيل</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthCallbackBanner(null);
+                      nafasAuth.clearCallbackEvent();
+                    }}
+                    aria-label="إغلاق التنبيه"
+                    className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-800 flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                role="status"
+                className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 shadow-sm flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>{authCallbackBanner.messageAr}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthCallbackBanner(null);
+                    nafasAuth.clearCallbackEvent();
+                  }}
+                  aria-label="إغلاق التنبيه"
+                  className="p-1.5 rounded-lg hover:bg-emerald-100 text-emerald-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         
         {/* =====================================================================
             A. HOME DASHBOARD (When currentView === 'home')
@@ -696,6 +805,8 @@ export default function HomePage() {
         onClose={() => {
           setAuthModalOpen(false);
           setAuthNotice(null);
+          setAuthPrefillEmail(null);
+          setAuthPrefillError(null);
           pendingActionRef.current = null;
         }}
         onAuthSuccess={() => {
@@ -707,6 +818,8 @@ export default function HomePage() {
         }}
         initialMode={authModalMode}
         notice={authNotice}
+        initialEmail={authPrefillEmail}
+        initialError={authPrefillError}
       />
 
       <FounderCommandCenter
