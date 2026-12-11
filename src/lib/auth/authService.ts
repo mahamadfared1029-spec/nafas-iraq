@@ -1698,10 +1698,7 @@ class NafasAuthService {
     }
 
     const supabase = getSupabaseClient();
-    const base = getBasePath();
-    const redirectUrl = typeof window !== 'undefined'
-      ? `${window.location.origin}${base ? `${base}/` : '/'}`
-      : 'https://mahamadfared1029-spec.github.io/nafas-iraq/';
+    const redirectUrl = buildAuthRedirectUrl();
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',

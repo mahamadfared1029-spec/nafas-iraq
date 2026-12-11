@@ -124,16 +124,29 @@ describe('NAFAS Auth Callback, Implicit Flow, Instant Signup & 6-Digit OTP', () 
     expect(hasAuthCallbackParams('', '#error=access_denied')).toBe(true);
   });
 
-  it('builds redirect URLs with /nafas-iraq/ basePath for gh-pages', () => {
+  it('builds redirect URLs with /nafas-iraq/ basePath and optional NEXT_PUBLIC_SITE_URL without localhost', () => {
     const prevDeployTarget = process.env.DEPLOY_TARGET;
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
     process.env.DEPLOY_TARGET = 'gh-pages';
+    delete process.env.NEXT_PUBLIC_SITE_URL;
     try {
       expect(buildAuthRedirectUrl()).toBe('https://mahamadfared1029-spec.github.io/nafas-iraq/');
       expect(buildAuthRedirectUrl('#reset-password')).toBe(
         'https://mahamadfared1029-spec.github.io/nafas-iraq/#reset-password'
       );
+
+      process.env.NEXT_PUBLIC_SITE_URL = 'https://custom.nafas-iraq.example';
+      expect(buildAuthRedirectUrl()).toBe('https://custom.nafas-iraq.example/');
+      expect(buildAuthRedirectUrl('#reset-password')).toBe('https://custom.nafas-iraq.example/#reset-password');
+
+      const authSvcSrc = fs.readFileSync(path.resolve(__dirname, '../src/lib/auth/authService.ts'), 'utf8');
+      const authCbSrc = fs.readFileSync(path.resolve(__dirname, '../src/lib/auth/authCallback.ts'), 'utf8');
+      expect(authSvcSrc).not.toMatch(/localhost:3000/);
+      expect(authCbSrc).not.toMatch(/localhost:3000/);
     } finally {
       process.env.DEPLOY_TARGET = prevDeployTarget;
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
     }
   });
 

@@ -43,7 +43,10 @@ const VALID_OTP_TYPES = new Set<string>([
 ]);
 
 /**
- * Build an absolute redirect URL honoring basePath (`/nafas-iraq/` on GitHub Pages, `/` locally).
+ * Build an absolute redirect URL honoring:
+ * 1) Explicit NEXT_PUBLIC_SITE_URL env override (when configured in Vercel/Netlify/CI)
+ * 2) Dynamic client origin + basePath (`/nafas-iraq/` on GitHub Pages, `/` locally)
+ * 3) Live GitHub Pages production URL fallback (never localhost)
  */
 export function buildAuthRedirectUrl(hashSuffix = ''): string {
   const normalizedHash = hashSuffix
@@ -51,6 +54,12 @@ export function buildAuthRedirectUrl(hashSuffix = ''): string {
       ? hashSuffix
       : `#${hashSuffix}`
     : '';
+
+  const envSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (envSiteUrl) {
+    const cleanSiteUrl = envSiteUrl.replace(/\/+$/, '');
+    return `${cleanSiteUrl}/${normalizedHash}`;
+  }
 
   if (typeof window !== 'undefined' && window.location?.origin) {
     const base = getBasePath();
