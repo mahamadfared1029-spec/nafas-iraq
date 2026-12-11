@@ -137,16 +137,34 @@ describe('NAFAS Auth Callback, Implicit Flow, Instant Signup & 6-Digit OTP', () 
     }
   });
 
-  it('supports instant signup login when Confirm email is OFF (data.session present)', async () => {
+  it('handles all 4 Supabase signup return cases accurately without false email-sent claims', async () => {
     const prevDeployTarget = process.env.DEPLOY_TARGET;
     process.env.DEPLOY_TARGET = 'gh-pages';
     try {
+      const { nafasAuth } = await import('../src/lib/auth/authService');
+
+      // Case A: 429 / over_email_send_rate_limit error
+      mockSignUp.mockResolvedValueOnce({
+        data: { user: null, session: null },
+        error: { status: 429, code: 'over_email_send_rate_limit', message: 'Email rate limit exceeded' },
+      });
+      await expect(
+        nafasAuth.signUp({
+          email: 'rate@example.com',
+          password: 'StrongPassword123',
+          fullName: 'أحمد العراقي',
+          governorateId: 'baghdad',
+        })
+      ).rejects.toThrow('تم تجاوز حد إرسال رسائل التفعيل مؤقتاً، يرجى المحاولة بعد قليل أو التواصل مع الدعم.');
+
+      // Case B: Instant session returned (Confirm email OFF)
       const fakeSession = {
         access_token: 'instant-jwt-token',
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: {
           id: 'user-1',
           email: 'citizen@example.com',
+          identities: [{ id: 'id-1' }],
           user_metadata: { full_name: 'أحمد العراقي', governorate_id: 'baghdad' },
           created_at: '2026-12-11T00:00:00.000Z',
         },
@@ -155,16 +173,13 @@ describe('NAFAS Auth Callback, Implicit Flow, Instant Signup & 6-Digit OTP', () 
         data: { user: fakeSession.user, session: fakeSession },
         error: null,
       });
-
-      const { nafasAuth } = await import('../src/lib/auth/authService');
-      const res = await nafasAuth.signUp({
+      const instantRes = await nafasAuth.signUp({
         email: 'citizen@example.com',
         password: 'StrongPassword123',
         fullName: 'أحمد العراقي',
         governorateId: 'baghdad',
       });
-
-      expect(mockSignUp).toHaveBeenCalledWith(
+      expect(mockSignUp).toHaveBeenLastCalledWith(
         expect.objectContaining({
           email: 'citizen@example.com',
           options: expect.objectContaining({
@@ -172,9 +187,64 @@ describe('NAFAS Auth Callback, Implicit Flow, Instant Signup & 6-Digit OTP', () 
           }),
         })
       );
-      expect(res.hasSession).toBe(true);
+      expect(instantRes.hasSession).toBe(true);
+      expect(instantRes.emailSent).toBe(false);
+      expect(instantRes.messageAr).toBe('تم إنشاء حسابك وتسجيل الدخول بنجاح');
       expect(nafasAuth.isAuthenticated()).toBe(true);
       await nafasAuth.signOut();
+
+      // Case C: Already registered in Supabase (empty identities + session === null)
+      mockSignUp.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: 'user-existing',
+            email: 'existing@example.com',
+            identities: [],
+          },
+          session: null,
+        },
+        error: null,
+      });
+      const existingRes = await nafasAuth.signUp({
+        email: 'existing@example.com',
+        password: 'StrongPassword123',
+        fullName: 'أحمد العراقي',
+        governorateId: 'baghdad',
+      });
+      expect(existingRes.success).toBe(false);
+      expect(existingRes.hasSession).toBe(false);
+      expect(existingRes.alreadyRegistered).toBe(true);
+      expect(existingRes.emailSent).toBe(false);
+      expect(existingRes.messageAr).toBe(
+        'هذا البريد الإلكتروني مسجّل مسبقاً. يرجى تسجيل الدخول أو استخدام خيار استعادة كلمة المرور.'
+      );
+      expect(nafasAuth.isAuthenticated()).toBe(false);
+
+      // Case D: Brand new signup with identities and no session (email genuinely sent)
+      mockSignUp.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: 'user-new',
+            email: 'newuser@example.com',
+            identities: [{ id: 'identity-1' }],
+          },
+          session: null,
+        },
+        error: null,
+      });
+      const sentRes = await nafasAuth.signUp({
+        email: 'newuser@example.com',
+        password: 'StrongPassword123',
+        fullName: 'أحمد العراقي',
+        governorateId: 'baghdad',
+      });
+      expect(sentRes.success).toBe(true);
+      expect(sentRes.hasSession).toBe(false);
+      expect(sentRes.alreadyRegistered).toBe(false);
+      expect(sentRes.emailSent).toBe(true);
+      expect(sentRes.messageAr).toBe(
+        'تم إرسال رابط التفعيل إلى بريدك الإلكتروني (يرجى تفقد مجلد الرسائل غير المرغوب فيها Spam أيضاً)'
+      );
     } finally {
       process.env.DEPLOY_TARGET = prevDeployTarget;
     }

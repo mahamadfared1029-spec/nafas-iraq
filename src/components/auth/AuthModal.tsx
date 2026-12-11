@@ -123,6 +123,7 @@ export function AuthModal({
   const [otpCode, setOtpCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [unconfirmedEmailPrompt, setUnconfirmedEmailPrompt] = useState(false);
+  const [alreadyRegisteredPrompt, setAlreadyRegisteredPrompt] = useState(false);
   const { shakeClassName, shakeKey } = useErrorShake(error);
   const modeIndex = ['login', 'register', 'verify-email', 'forgot', 'reset-password', 'mfa-challenge', 'mfa-enroll'].indexOf(mode);
   const slideClassName = useDirectionalSlide(modeIndex >= 0 ? modeIndex : 0);
@@ -162,6 +163,7 @@ export function AuthModal({
       setGoogleLoading(false);
       setOtpCode('');
       setUnconfirmedEmailPrompt(false);
+      setAlreadyRegisteredPrompt(false);
       if (initialEmail) {
         setEmail(initialEmail);
       } else if (!email) {
@@ -292,6 +294,7 @@ export function AuthModal({
     e.preventDefault();
     setError(null);
     setSuccessMessage(null);
+    setAlreadyRegisteredPrompt(false);
     if (!agreeTerms) {
       setError('يرجى الموافقة على ميثاق حماية البيئة وسياسة الاستخدام.');
       return;
@@ -311,20 +314,30 @@ export function AuthModal({
         fullName: cleanFullName,
         governorateId
       });
+      // Case B: Confirm email is OFF or instant session granted -> log in & close immediately
       if (res.hasSession || nafasAuth.isAuthenticated()) {
-        // Confirm email is disabled or instant session granted: log in & close immediately
         setError(null);
         setSuccessMessage(null);
         onClose();
         onAuthSuccess?.();
         return;
       }
-      // Confirm email is enabled: transition cleanly to 6-digit OTP & resend screen
+      // Case C: Email already registered (empty identities, NO confirmation email sent)
+      if (res.alreadyRegistered || !res.emailSent) {
+        setError(res.messageAr);
+        setAlreadyRegisteredPrompt(true);
+        return;
+      }
+      // Case D: Confirmation email genuinely dispatched -> transition to OTP + Resend screen
       setOtpCode('');
       setMode('verify-email');
       setSuccessMessage(res.messageAr);
     } catch (err: any) {
-      setError(err?.message || 'فشل إنشاء الحساب.');
+      const msg = err?.message || 'فشل إنشاء الحساب.';
+      setError(msg);
+      if (msg.includes('مسجّل مسبقاً') || msg.includes('مسجل مسبقاً')) {
+        setAlreadyRegisteredPrompt(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -497,6 +510,32 @@ export function AuthModal({
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>إدخال رمز التفعيل (6 أرقام) أو إعادة إرسال الرابط</span>
                 </button>
+              )}
+              {alreadyRegisteredPrompt && mode === 'register' && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setAlreadyRegisteredPrompt(false);
+                      setMode('login');
+                    }}
+                    className="flex-1 py-2 px-3 rounded-lg bg-[#62467D] hover:bg-[#52386A] text-white font-bold text-xs transition-colors"
+                  >
+                    تسجيل الدخول
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setAlreadyRegisteredPrompt(false);
+                      setMode('forgot');
+                    }}
+                    className="flex-1 py-2 px-3 rounded-lg border border-red-300 bg-white hover:bg-red-100 text-red-800 font-bold text-xs transition-colors"
+                  >
+                    استعادة كلمة المرور
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -922,7 +961,7 @@ export function AuthModal({
                 <span>
                   {resendCooldown > 0
                     ? `تم الإرسال — يمكنك إعادة الطلب بعد ${resendCooldown} ثانية`
-                    : 'إعادة إرسال رمز التفعيل'}
+                    : 'إعادة إرسال الرابط'}
                 </span>
               </button>
 

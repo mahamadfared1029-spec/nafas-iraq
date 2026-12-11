@@ -917,7 +917,14 @@ class NafasAuthService {
   /**
    * User Registration with Genuine Identity Provider
    */
-  public async signUp(params: SignUpParams): Promise<{ success: boolean; hasSession: boolean; user?: UserProfile; messageAr: string }> {
+  public async signUp(params: SignUpParams): Promise<{
+    success: boolean;
+    hasSession: boolean;
+    alreadyRegistered?: boolean;
+    emailSent?: boolean;
+    user?: UserProfile;
+    messageAr: string;
+  }> {
     const email = sanitizeAndTrim(params.email || '', 254).toLowerCase();
     const fullName = sanitizeAndTrim(params.fullName || '', 80);
     const password = params.password;
@@ -964,17 +971,38 @@ class NafasAuthService {
     });
 
     if (authError) {
-      if (authError.message?.toLowerCase().includes('only request this after') || authError.status === 429) {
-        throw new Error('تم إرسال طلب قبل قليل. يرجى الانتظار 20 ثانية قبل المحاولة مرة أخرى، أو تفقد بريدك الإلكتروني لتأكيد الحساب.');
+      const msgLower = (authError.message || '').toLowerCase();
+      const codeLower = ((authError as { code?: string }).code || '').toLowerCase();
+      // Case A: Rate limited / over_email_send_rate_limit
+      if (
+        authError.status === 429 ||
+        codeLower === 'over_email_send_rate_limit' ||
+        msgLower.includes('over_email_send_rate_limit') ||
+        msgLower.includes('rate limit') ||
+        msgLower.includes('only request this after')
+      ) {
+        throw new Error('تم تجاوز حد إرسال رسائل التفعيل مؤقتاً، يرجى المحاولة بعد قليل أو التواصل مع الدعم.');
       }
-      if (authError.message?.toLowerCase().includes('already registered')) {
-        throw new Error('هذا البريد الإلكتروني مسجل مسبقاً. يمكنك تسجيل الدخول مباشرة أو استعادة كلمة المرور.');
+      if (msgLower.includes('already registered')) {
+        throw new Error('هذا البريد الإلكتروني مسجّل مسبقاً. يرجى تسجيل الدخول أو استخدام خيار استعادة كلمة المرور.');
       }
       throw new Error(`فشل إنشاء الحساب: ${authError.message}`);
     }
 
     if (!authData.user) {
       throw new Error('فشل تسجيل الحساب: لم يتم استلام كائن المستخدم من الخادم.');
+    }
+
+    // Case C: Already registered in Supabase (empty identities + session === null -> NO email was sent)
+    if (!authData.session && (!Array.isArray(authData.user.identities) || authData.user.identities.length === 0)) {
+      this.setPendingConfirmationEmail('');
+      return {
+        success: false,
+        hasSession: false,
+        alreadyRegistered: true,
+        emailSent: false,
+        messageAr: 'هذا البريد الإلكتروني مسجّل مسبقاً. يرجى تسجيل الدخول أو استخدام خيار استعادة كلمة المرور.',
+      };
     }
 
     // 2. Insert initial profile row into public.profiles adhering to RLS
@@ -1015,6 +1043,7 @@ class NafasAuthService {
       updatedAt: now
     };
 
+    // Case B: Confirm email is OFF -> session returned immediately, log user in right away
     if (authData.session) {
       this.setPendingConfirmationEmail('');
       await this.syncSessionFromSupabase({
@@ -1029,17 +1058,29 @@ class NafasAuthService {
         };
         this.notifyListeners();
       }
-    } else {
-      this.setPendingConfirmationEmail(email);
+      this.emitCallbackEvent({
+        status: 'verified',
+        messageAr: 'تم إنشاء حسابك وتسجيل الدخول بنجاح',
+      });
+      return {
+        success: true,
+        hasSession: true,
+        alreadyRegistered: false,
+        emailSent: false,
+        user: this.currentSession?.user || userProfile,
+        messageAr: 'تم إنشاء حسابك وتسجيل الدخول بنجاح',
+      };
     }
 
+    // Case D: New user with identities and session === null -> email genuinely sent
+    this.setPendingConfirmationEmail(email);
     return {
       success: true,
-      hasSession: Boolean(authData.session),
-      user: this.currentSession?.user || userProfile,
-      messageAr: authData.session
-        ? 'تم إنشاء الحساب وتسجيل الدخول بنجاح!'
-        : 'تم إرسال رمز التفعيل ورابط التأكيد إلى بريدك الإلكتروني. يمكنك إدخال الرمز المكون من 6 أرقام هنا مباشرة دون مغادرة المتصفح.'
+      hasSession: false,
+      alreadyRegistered: false,
+      emailSent: true,
+      user: userProfile,
+      messageAr: 'تم إرسال رابط التفعيل إلى بريدك الإلكتروني (يرجى تفقد مجلد الرسائل غير المرغوب فيها Spam أيضاً)',
     };
   }
 
