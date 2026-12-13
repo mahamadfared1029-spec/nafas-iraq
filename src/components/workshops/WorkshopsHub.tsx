@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   Search,
@@ -51,8 +53,10 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   const [selectedWorkshopId, setSelectedWorkshopId] = useState('');
   const [participantName, setParticipantName] = useState('');
   const [accessCode, setAccessCode] = useState('');
+  const [showAccessCode, setShowAccessCode] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
+  const [claimInfo, setClaimInfo] = useState<string | null>(null);
   const [activeCertificate, setActiveCertificate] = useState<WorkshopCertificate | null>(null);
 
   // Quick Verify State
@@ -83,8 +87,12 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
     const unsub = nafasAuth.onAuthStateChange((session) => {
       const authed = Boolean(session?.user);
       setIsAuthenticated(authed);
-      if (session?.user?.fullName && !participantName) {
-        setParticipantName(session.user.fullName);
+      if (
+        session?.user?.fullName &&
+        !participantName &&
+        /^[A-Za-z][A-Za-z\s'.-]{2,79}$/.test(session.user.fullName.trim())
+      ) {
+        setParticipantName(session.user.fullName.trim());
       }
       if (authed) {
         nafasWorkshops
@@ -98,9 +106,14 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
     return unsub;
   }, []);
 
+  const existingCertForSelected = myCertificates.find(
+    (c) => c.workshopId === selectedWorkshopId
+  );
+
   const handleClaimSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setClaimError(null);
+    setClaimInfo(null);
 
     if (!nafasAuth.isAuthenticated()) {
       onRequireAuth(
@@ -111,6 +124,12 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
       return;
     }
 
+    if (existingCertForSelected) {
+      setClaimInfo('لقد قمت بإصدار شهادتك لهذه الورشة مسبقاً — يُسمح بشهادة واحدة فقط لكل مشارك');
+      setActiveCertificate(existingCertForSelected);
+      return;
+    }
+
     const cleanName = sanitizeAndTrim(participantName, 80);
     const cleanCode = accessCode.trim().toUpperCase();
 
@@ -118,24 +137,30 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
       setClaimError('يرجى اختيار الورشة التدريبية أولاً.');
       return;
     }
-    if (cleanName.length < 3 || cleanName.length > 80) {
-      setClaimError('يرجى كتابة الاسم الكامل كما سيظهر في الشهادة (من 3 إلى 80 حرفاً).');
+    if (cleanName.length < 3 || cleanName.length > 80 || !/^[A-Za-z][A-Za-z\s'.-]{2,79}$/.test(cleanName)) {
+      setClaimError('يرجى كتابة الاسم الكامل باللغة الإنجليزية (من 3 إلى 80 حرفاً، أحرف لاتينية فقط).');
       return;
     }
     if (cleanCode.length < 4) {
-      setClaimError('يرجى إدخال كود حضور الورشة الصحيح.');
+      setClaimError('يرجى إدخال الكلمة السرية الصحيحة للورشة.');
       return;
     }
 
     setClaiming(true);
     try {
       const res = await nafasWorkshops.claimCertificate(selectedWorkshopId, cleanCode, cleanName);
+      if (res.alreadyIssued) {
+        setClaimInfo(
+          res.message || 'لقد قمت بإصدار شهادتك لهذه الورشة مسبقاً — يُسمح بشهادة واحدة فقط لكل مشارك'
+        );
+      }
       setActiveCertificate(res.certificate);
       setAccessCode('');
+      setShowAccessCode(false);
       const refreshed = await nafasWorkshops.getMyWorkshopCertificates();
       setMyCertificates(refreshed);
     } catch (err: any) {
-      setClaimError(err?.message || 'تعذّر إصدار الشهادة. تأكد من صحة كود الحضور.');
+      setClaimError(err?.message || 'تعذّر إصدار الشهادة. تأكد من صحة الكلمة السرية للورشة.');
     } finally {
       setClaiming(false);
     }
@@ -350,40 +375,75 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                   </select>
                 </div>
 
+                {existingCertForSelected && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs space-y-2">
+                    <p className="font-bold leading-relaxed">
+                      لقد قمت بإصدار شهادتك لهذه الورشة مسبقاً — يُسمح بشهادة واحدة فقط لكل مشارك.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveCertificate(existingCertForSelected)}
+                      className="px-3 py-1.5 rounded-lg bg-[#113830] text-[#FAF8F2] font-bold text-[11px] hover:bg-[#113830]/90 transition-colors"
+                    >
+                      عرض وتحميل شهادتي الحالية
+                    </button>
+                  </div>
+                )}
+
+                {claimInfo && !existingCertForSelected && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-bold">
+                    {claimInfo}
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-nafas-silt mb-1">
-                    الاسم الكامل (كما سيُطبع على الشهادة):
+                    الاسم الكامل باللغة الإنجليزية (كما سيظهر على الشهادة):
                   </label>
                   <input
                     type="text"
                     required
+                    dir="ltr"
                     minLength={3}
                     maxLength={80}
                     value={participantName}
                     onChange={(e) => setParticipantName(sanitizeTextInput(e.target.value, 80))}
-                    placeholder="اكتب اسمك الثلاثي باللغة العربية أو الإنجليزية"
-                    className="w-full bg-nafas-sand border border-nafas-reed/25 rounded-xl px-3.5 py-2.5 text-xs text-nafas-silt focus:outline-none focus:ring-2 focus:ring-[#62467D]"
+                    placeholder="e.g. Mustafa Kareem Al-Baghdadi"
+                    className="w-full bg-nafas-sand border border-nafas-reed/25 rounded-xl px-3.5 py-2.5 text-xs text-left text-nafas-silt focus:outline-none focus:ring-2 focus:ring-[#62467D]"
                   />
+                  <p className="text-[10px] text-nafas-silt/70 mt-1">
+                    اكتب اسمك الثلاثي بالإنجليزية لاستخدامه في السيرة الذاتية و LinkedIn.
+                  </p>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-nafas-silt mb-1">
-                    كود حضور الورشة السري:
+                    كلمة الورشة السرية:
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-[#62467D] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
-                      type="text"
+                      type={showAccessCode ? 'text' : 'password'}
                       required
                       dir="ltr"
+                      autoComplete="off"
+                      spellCheck={false}
                       maxLength={40}
                       value={accessCode}
                       onChange={(e) =>
                         setAccessCode(sanitizeTextInput(e.target.value, 40).toUpperCase())
                       }
-                      placeholder="NAFAS-2026"
-                      className="w-full bg-nafas-sand border border-nafas-reed/25 rounded-xl pr-9 pl-3.5 py-2.5 text-xs font-mono text-left text-nafas-silt focus:outline-none focus:ring-2 focus:ring-[#62467D]"
+                      placeholder="أدخل الكلمة السرية للورشة"
+                      className="w-full bg-nafas-sand border border-nafas-reed/25 rounded-xl pr-9 pl-9 py-2.5 text-xs font-mono text-left text-nafas-silt focus:outline-none focus:ring-2 focus:ring-[#62467D]"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowAccessCode((prev) => !prev)}
+                      aria-label={showAccessCode ? 'إخفاء الكلمة السرية' : 'إظهار الكلمة السرية'}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-nafas-silt/60 hover:text-nafas-silt"
+                    >
+                      {showAccessCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </div>
 

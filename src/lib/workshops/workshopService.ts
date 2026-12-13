@@ -137,7 +137,9 @@ class NafasWorkshopService {
           const supabase = getSupabaseClient();
           const baseQuery = supabase
             .from('workshops')
-            .select('*')
+            .select(
+              'id, title_ar, description_ar, delivery_mode, workshop_date, duration_label, instructors, telegram_link, is_active, template_mode, template_image_url, template_layout, created_at, updated_at'
+            )
             .eq('is_active', true)
             .order('workshop_date', { ascending: false });
           const { data, error } = await (typeof (baseQuery as any)?.limit === 'function'
@@ -293,7 +295,7 @@ class NafasWorkshopService {
     workshopId: string,
     accessCode: string,
     participantName: string
-  ): Promise<{ alreadyIssued: boolean; certificate: WorkshopCertificate }> {
+  ): Promise<{ alreadyIssued: boolean; certificate: WorkshopCertificate; message?: string }> {
     if (!isSupabaseConfigured()) throw new Error('قاعدة البيانات غير متصلة.');
     if (!nafasAuth.isAuthenticated()) {
       throw new Error('يرجى تسجيل الدخول بحسابك أولاً لإصدار الشهادة.');
@@ -326,6 +328,7 @@ class NafasWorkshopService {
     return {
       alreadyIssued: Boolean(res.already_issued),
       certificate: mapCertificateRow(res.certificate),
+      message: typeof res.message === 'string' && res.message.trim() ? res.message.trim() : undefined,
     };
   }
 

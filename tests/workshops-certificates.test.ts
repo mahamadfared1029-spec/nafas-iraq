@@ -66,4 +66,56 @@ describe('NAFAS Workshops, Academic Certificates & QR Verification', () => {
     expect(cardSrc).not.toContain('api.qrserver.com');
     expect(cardSrc).not.toContain('chart.googleapis.com');
   });
+
+  it('should enforce single certificate per user/email and lock direct mutations in migration 030', () => {
+    const migPath = path.resolve(
+      __dirname,
+      '../supabase/migrations/20261214000030_certificate_single_issue_and_secret_lock.sql'
+    );
+    const sql = fs.readFileSync(migPath, 'utf-8');
+
+    expect(sql).toContain('idx_uq_workshop_cert_user');
+    expect(sql).toContain('idx_uq_workshop_cert_email');
+    expect(sql).toContain('WHERE user_id IS NOT NULL');
+    expect(sql).toContain("WHERE recipient_email IS NOT NULL AND TRIM(recipient_email) <> ''");
+    expect(sql).toContain('rpc_claim_workshop_certificate');
+    expect(sql).toContain('لقد قمت بإصدار شهادتك لهذه الورشة مسبقاً — يُسمح بشهادة واحدة فقط لكل مشارك');
+  });
+
+  it('should mask workshop secret code input without exposing code hints in WorkshopsHub.tsx', () => {
+    const hubPath = path.resolve(__dirname, '../src/components/workshops/WorkshopsHub.tsx');
+    const hubSrc = fs.readFileSync(hubPath, 'utf-8');
+
+    expect(hubSrc).toContain("type={showAccessCode ? 'text' : 'password'}");
+    expect(hubSrc).toContain('autoComplete="off"');
+    expect(hubSrc).toContain('spellCheck={false}');
+    expect(hubSrc).not.toContain('placeholder="NAFAS-2026"');
+    expect(hubSrc).toContain('الاسم الكامل باللغة الإنجليزية');
+  });
+
+  it('should render calm luxury ivory/forest-green/antique-gold certificate keeping Ahmed & Malak signatures', () => {
+    const cardPath = path.resolve(
+      __dirname,
+      '../src/components/workshops/WorkshopCertificateCard.tsx'
+    );
+    const cardSrc = fs.readFileSync(cardPath, 'utf-8');
+
+    expect(cardSrc).toContain('#FAF8F2');
+    expect(cardSrc).toContain('#113830');
+    expect(cardSrc).toContain('#B6934C');
+    expect(cardSrc).toContain('CERTIFICATE OF COMPLETION');
+    expect(cardSrc).toContain('ahmed_aziz');
+    expect(cardSrc).toContain('malak_aziz');
+  });
+
+  it('should use explicit safe column projection in listPublicWorkshops without select(*)', () => {
+    const svcPath = path.resolve(__dirname, '../src/lib/workshops/workshopService.ts');
+    const svcSrc = fs.readFileSync(svcPath, 'utf-8');
+    const fnStart = svcSrc.indexOf('public async listPublicWorkshops');
+    const fnEnd = svcSrc.indexOf('public async listAllWorkshopsForStaff');
+    const fnBody = svcSrc.slice(fnStart, fnEnd);
+
+    expect(fnBody).not.toContain(".select('*')");
+    expect(fnBody).toContain('title_ar, description_ar');
+  });
 });
