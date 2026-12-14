@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNafas } from '@/lib/store';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { IRAQ_GOVERNORATES } from '@/lib/constants';
@@ -8,6 +8,7 @@ import { VolunteerCampaign, IssuedCertificate, CampaignType } from '@/types';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasCampaigns } from '@/lib/campaigns/campaignService';
 import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { AiTranslateButton } from '@/components/ai/AiTranslateButton';
 import { 
   Users, 
   Calendar, 
@@ -50,7 +51,8 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
     verifyAttendance,
     userRegisteredCampaignIds,
     refreshLiveData,
-    passport 
+    passport,
+    language 
   } = useNafas();
 
   // Filters
@@ -59,6 +61,11 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
 
   // Modals state
   const [detailModalCampaign, setDetailModalCampaign] = useState<VolunteerCampaign | null>(null);
+  const [translatedCampaignText, setTranslatedCampaignText] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    setTranslatedCampaignText(null);
+  }, [detailModalCampaign?.id, language]);
   const [registerModalCampaign, setRegisterModalCampaign] = useState<VolunteerCampaign | null>(null);
   const [volunteerName, setVolunteerName] = useState(passport.userName || 'مواطن نَفَس');
   const [regSuccessMessage, setRegSuccessMessage] = useState(false);
@@ -559,14 +566,21 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
                   {IRAQ_GOVERNORATES.find(g => g.id === detailModalCampaign.governorateId)?.nameAr}
                 </span>
                 <h4 className="text-2xl font-black text-nafas-silt">
-                  {detailModalCampaign.titleAr}
+                  {translatedCampaignText?.[0] ?? detailModalCampaign.titleAr}
                 </h4>
               </div>
 
               <div className="p-4 bg-nafas-sand rounded-2xl border border-nafas-reed/15 space-y-2">
-                <div className="font-bold text-sm text-nafas-silt">وصف المبادرة الميدانية:</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-sm text-nafas-silt">وصف المبادرة الميدانية:</div>
+                  <AiTranslateButton
+                    key={`${detailModalCampaign.id}-${language}`}
+                    texts={[detailModalCampaign.titleAr, detailModalCampaign.descriptionAr]}
+                    onTranslated={setTranslatedCampaignText}
+                  />
+                </div>
                 <p className="text-nafas-neutral-slate leading-relaxed">
-                  {detailModalCampaign.descriptionAr}
+                  {translatedCampaignText?.[1] ?? detailModalCampaign.descriptionAr}
                 </p>
               </div>
 

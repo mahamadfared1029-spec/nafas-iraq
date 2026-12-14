@@ -7,6 +7,7 @@ import { CATEGORY_INFO } from '@/lib/constants';
 import { nafasAuth } from '@/lib/auth/authService';
 import { nafasReports } from '@/lib/reports/reportService';
 import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { AiTranslateButton } from '@/components/ai/AiTranslateButton';
 import { 
   X, 
   MapPin, 
@@ -28,11 +29,12 @@ interface DetailModalProps {
 }
 
 export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose }) => {
-  const { role, updateReportStatus, t } = useNafas();
+  const { role, updateReportStatus, t, language } = useNafas();
   const [authRole, setAuthRole] = useState<string | null>(null);
   const [selectedNewStatus, setSelectedNewStatus] = useState<ReportStatus>(report?.status || 'under_review');
   const [moderatorNotes, setModeratorNotes] = useState('');
   const [statusUpdatedFeedback, setStatusUpdatedFeedback] = useState(false);
+  const [translated, setTranslated] = useState<string[] | null>(null);
 
   useEffect(() => {
     const unsub = nafasAuth.onAuthStateChange((session) => {
@@ -45,7 +47,8 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
     setSelectedNewStatus(report?.status || 'under_review');
     setModeratorNotes('');
     setStatusUpdatedFeedback(false);
-  }, [report?.id, report?.status]);
+    setTranslated(null);
+  }, [report?.id, report?.status, language]);
 
   if (!report) return null;
 
@@ -123,7 +126,7 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-nafas-reed/20 pb-4">
             <div>
               <h2 className="text-xl sm:text-2xl font-black text-nafas-silt">
-                {report.title}
+                {translated?.[0] ?? report.title}
               </h2>
               <div className="flex items-center gap-4 text-xs text-nafas-neutral-slate mt-1.5">
                 <span className="flex items-center gap-1">
@@ -185,9 +188,16 @@ export const ReportDetailModal: React.FC<DetailModalProps> = ({ report, onClose 
 
           {/* Description & Impact Notes */}
           <div className="bg-nafas-sand p-4 rounded-2xl border border-nafas-reed/10 space-y-2">
-            <span className="text-xs font-bold text-nafas-silt block">وصف البلاغ وتفاصيل الميدان:</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-nafas-silt block">وصف البلاغ وتفاصيل الميدان:</span>
+              <AiTranslateButton
+                key={`${report.id}-${language}`}
+                texts={[report.title, report.description]}
+                onTranslated={setTranslated}
+              />
+            </div>
             <p className="text-xs sm:text-sm text-nafas-neutral-slate leading-relaxed">
-              {report.description}
+              {translated?.[1] ?? report.description}
             </p>
             {report.verificationEvidence && (
               <div className="pt-2 border-t border-nafas-reed/10 text-xs text-nafas-blue font-medium">

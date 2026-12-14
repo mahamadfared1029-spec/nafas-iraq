@@ -5,8 +5,17 @@ import { useNafas } from '@/lib/store';
 import { IRAQ_GOVERNORATES, CATEGORY_INFO } from '@/lib/constants';
 import { PollutionCategory, SeverityLevel } from '@/types';
 import { nafasReports } from '@/lib/reports/reportService';
-import { IMAGE_ACCEPT_ATTR, validateAndSanitizeImage } from '@/lib/security/imageUploadValidator';
+import {
+  compressImageForAiAnalysis,
+  IMAGE_ACCEPT_ATTR,
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateAndSanitizeImage,
+} from '@/lib/security/imageUploadValidator';
 import { sanitizeAndTrim, sanitizeTextInput } from '@/lib/security/inputSanitizer';
+import { callAiAssist, ReportAiSuggestion } from '@/lib/ai/aiAssistClient';
+import { AI_STRINGS, formatAiError } from '@/lib/ai/aiStrings';
+import { AiSuggestionCard } from '@/components/ai/AiSuggestionCard';
+import { VoiceReportRecorder } from '@/components/ai/VoiceReportRecorder';
 import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 import { 
   X, 
@@ -20,7 +29,8 @@ import {
   Loader2,
   Trash2,
   Check,
-  Edit3
+  Edit3,
+  Sparkles
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -35,7 +45,8 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
   onClose,
   initialCoords
 }) => {
-  const { addReport, t, passport } = useNafas();
+  const { addReport, t, passport, language } = useNafas();
+  const aiStrings = AI_STRINGS[language] || AI_STRINGS.ar;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [governorateId, setGovernorateId] = useState<string>('baghdad');
@@ -74,6 +85,9 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
   const [submittedTracking, setSubmittedTracking] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [aiSuggestion, setAiSuggestion] = useState<ReportAiSuggestion | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const { shakeClassName: formShakeClass, shakeKey: formShakeKey } = useErrorShake(formError);
   const stepSlideClass = useDirectionalSlide(step);
 
@@ -103,6 +117,9 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
       setApproximateAck(false);
       setGpsMessage(null);
       setFormError(null);
+      setAiSuggestion(null);
+      setAiBusy(false);
+      setAiError(null);
       setStep(1);
     }
   }, [isOpen, initialCoords]);
@@ -326,6 +343,52 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
     setImageFileSize(0);
     setImageFile(null);
     setImageError(null);
+    setAiSuggestion(null);
+    setAiError(null);
+  };
+
+  const handleAnalyzePhoto = async () => {
+    if (!imageFile) return;
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const compressed = await compressImageForAiAnalysis(imageFile, {
+        maxBytes: MAX_IMAGE_UPLOAD_BYTES,
+        maxDimension: 1024,
+        quality: 0.84,
+      });
+      const res = await callAiAssist<ReportAiSuggestion>('report_photo_triage', {
+        imageBase64: compressed.base64,
+        mimeType: compressed.mimeType,
+        language,
+      });
+      if (!res.ok) {
+        setAiError(formatAiError(res.code, language, res.message));
+        return;
+      }
+      setAiSuggestion(res.data);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      setAiError(formatAiError('AI_ERROR', language, msg));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleApplyAiSuggestion = (suggestion: ReportAiSuggestion) => {
+    handleCategoryChange(suggestion.category);
+    setSeverity(suggestion.severity);
+    if (suggestion.title) {
+      setTitle(sanitizeTextInput(suggestion.title, 140));
+    }
+    if (suggestion.description) {
+      setDescription(sanitizeTextInput(suggestion.description, 1500, true));
+    }
+    if (suggestion.isHazardous) {
+      setIsHazardousDetected(true);
+    }
+    setAiSuggestion(null);
+    setAiError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -763,6 +826,24 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                 )}
               </div>
 
+              {/* Voice Report & AI Suggestions */}
+              <VoiceReportRecorder
+                language={language}
+                onSuggestion={(suggestion) => {
+                  setAiError(null);
+                  setAiSuggestion(suggestion);
+                }}
+              />
+
+              {aiSuggestion && (
+                <AiSuggestionCard
+                  suggestion={aiSuggestion}
+                  language={language}
+                  onApply={handleApplyAiSuggestion}
+                  onDismiss={() => setAiSuggestion(null)}
+                />
+              )}
+
               {/* Title & Description */}
               <div className="space-y-3">
                 <div>
@@ -802,25 +883,54 @@ export const ReportSubmissionModal: React.FC<ReportModalProps> = ({
                 </label>
                 
                 {imagePreview ? (
-                  <div className="relative rounded-2xl border-2 border-nafas-blue/30 bg-nafas-sand/40 p-3 flex items-center justify-between gap-3">
-                    <img
-                      src={imagePreview}
-                      alt="معاينة الصورة المرفوعة"
-                      className="w-24 h-16 object-cover rounded-xl border border-nafas-reed/30 shadow-sm"
-                    />
-                    <div className="flex-1 text-right text-xs">
-                      <p className="font-bold text-nafas-silt truncate max-w-[200px]">{imageFileName || 'صورة_ميدانية.jpg'}</p>
-                      <p className="text-[11px] text-nafas-neutral-slate">{(imageFileSize / 1024).toFixed(1)} كيلوبايت · توثيق أصلي</p>
+                  <div className="space-y-2.5">
+                    <div className="relative rounded-2xl border-2 border-nafas-blue/30 bg-nafas-sand/40 p-3 flex items-center justify-between gap-3">
+                      <img
+                        src={imagePreview}
+                        alt="معاينة الصورة المرفوعة"
+                        className="w-24 h-16 object-cover rounded-xl border border-nafas-reed/30 shadow-sm"
+                      />
+                      <div className="flex-1 text-right text-xs">
+                        <p className="font-bold text-nafas-silt truncate max-w-[200px]">{imageFileName || 'صورة_ميدانية.jpg'}</p>
+                        <p className="text-[11px] text-nafas-neutral-slate">{(imageFileSize / 1024).toFixed(1)} كيلوبايت · توثيق أصلي</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemoveImage}
+                        className="p-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 transition-colors"
+                        title="حذف الصورة"
+                        aria-label="حذف الصورة"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleRemoveImage}
-                      className="p-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 transition-colors"
-                      title="حذف الصورة"
-                      aria-label="حذف الصورة"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAnalyzePhoto}
+                        disabled={aiBusy || !imageFile}
+                        className="px-3.5 py-2 rounded-xl bg-[#62467D] hover:bg-[#513769] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62467D]"
+                      >
+                        {aiBusy ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>{aiStrings.analyzingPhoto}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>{aiStrings.analyzePhoto}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {aiError && (
+                        <p className="text-xs font-bold text-amber-800" role="alert">
+                          {aiError}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <label className="border-2 border-dashed border-nafas-reed/40 hover:border-nafas-blue/60 rounded-2xl p-5 text-center bg-nafas-sand/40 hover:bg-nafas-sand/70 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors group">

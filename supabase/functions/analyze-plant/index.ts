@@ -6,7 +6,32 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders } from '../_shared/cors.ts';
+import { extractInteractionText, stripJsonFences } from '../_shared/gemini.ts';
 import { sendTelegramAlert } from '../_shared/telegram.ts';
+
+const PLANT_DIAGNOSIS_SCHEMA = {
+  type: 'object',
+  properties: {
+    plantNameAr: { type: 'string' },
+    scientificName: { type: 'string' },
+    healthStatus: { type: 'string', enum: ['healthy', 'diseased', 'uncertain'] },
+    confidence: { type: 'string', enum: ['عالية', 'متوسطة', 'منخفضة'] },
+    diseaseOrPestAr: { type: 'string' },
+    symptomsAr: { type: 'string' },
+    organicTreatmentAr: { type: 'string' },
+    preventionTipsAr: { type: 'string' },
+    toxicityWarningAr: { type: 'string' },
+  },
+  required: [
+    'plantNameAr',
+    'healthStatus',
+    'confidence',
+    'diseaseOrPestAr',
+    'symptomsAr',
+    'organicTreatmentAr',
+    'preventionTipsAr',
+  ],
+};
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB strict decoded image cap
 const MAX_IMAGE_BASE64_LENGTH = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
@@ -563,6 +588,7 @@ serve(async (req) => {
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': geminiApiKey,
+          'Api-Revision': '2026-05-20',
         },
         body: JSON.stringify({
           model,
@@ -572,6 +598,11 @@ serve(async (req) => {
             { type: 'text', text: promptText },
             { type: 'image', data: rawBase64, mime_type: mimeType },
           ],
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: PLANT_DIAGNOSIS_SCHEMA,
+          },
         }),
         signal: AbortSignal.timeout(15000),
       });
@@ -617,18 +648,8 @@ serve(async (req) => {
     }
 
     const interaction = await geminiRes.json();
-    const outputsText = Array.isArray(interaction?.outputs)
-      ? interaction.outputs
-          .filter((o: any) => o?.type === 'text' && typeof o?.text === 'string')
-          .map((o: any) => o.text)
-          .join('\n')
-      : '';
-    const rawText = (interaction?.output_text || outputsText || '').trim();
-    const cleanedJson = rawText
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/```$/i, '')
-      .trim();
+    const rawText = extractInteractionText(interaction);
+    const cleanedJson = stripJsonFences(rawText);
 
     let parsed: Record<string, unknown>;
     try {
