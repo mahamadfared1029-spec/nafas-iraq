@@ -721,7 +721,7 @@ serve(async (req) => {
         title: 'ارتفاع زمن استجابة المساعد الذكي (> 3000ms)',
         statusCode: 200,
         latencyMs,
-        actorKey: user.id,
+        actorKey: user?.id || clientIp,
         severity: 'warning',
       });
     }
