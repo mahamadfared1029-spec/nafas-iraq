@@ -307,81 +307,7 @@ serve(async (req) => {
       );
     }
 
-    // 3. Require authenticated Supabase user
-    const authHeader = req.headers.get('Authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.replace('Bearer ', '').trim() : '';
-    if (!token || !supabaseUrl || !supabaseAnonKey) {
-      return jsonResponse(
-        {
-          error: 'AUTH_REQUIRED',
-          message: 'يرجى تسجيل الدخول بحسابك لاستخدام المساعد الذكي.',
-        },
-        401
-      );
-    }
-
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false },
-    });
-    const {
-      data: { user },
-      error: authErr,
-    } = await userClient.auth.getUser();
-    if (authErr || !user) {
-      return jsonResponse(
-        {
-          error: 'AUTH_REQUIRED',
-          message: 'انتهت جلسة الدخول أو غير صالحة. يرجى تسجيل الدخول مجدداً.',
-        },
-        401
-      );
-    }
-
-    // 4. Per-user burst rate limit
-    const userBurst = checkSlidingWindowBurst(
-      userBurstRequests,
-      user.id,
-      MAX_BURST_PER_USER_PER_MIN,
-      nowMs
-    );
-    if (!userBurst.allowed) {
-      return jsonResponse(
-        {
-          error: 'RATE_LIMITED',
-          retryAfterSeconds: userBurst.retryAfterSeconds,
-          message: 'تم إرسال عدة طلبات متتالية بسرعة. يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.',
-        },
-        429,
-        { 'Retry-After': String(userBurst.retryAfterSeconds) }
-      );
-    }
-
-    if (adminClient) {
-      try {
-        const { data: userRl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
-          p_bucket: 'ai_assist_user',
-          p_key: user.id,
-          p_max_hits: MAX_BURST_PER_USER_PER_MIN,
-          p_window_seconds: 60,
-        });
-        if (userRl && userRl.allowed === false) {
-          return jsonResponse(
-            {
-              error: 'RATE_LIMITED',
-              retryAfterSeconds: userRl.retry_after_seconds || 60,
-              message: 'تم إرسال عدة طلبات متتالية بسرعة. يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.',
-            },
-            429,
-            { 'Retry-After': String(userRl.retry_after_seconds || 60) }
-          );
-        }
-      } catch {
-        // Fallback to in-memory limiter
-      }
-    }
-
-    // 5. Parse & cap request body
+    // 3. Parse & cap request body + validate task early
     const contentLengthHeader = req.headers.get('content-length');
     if (contentLengthHeader) {
       const declaredLen = Number(contentLengthHeader);
@@ -415,13 +341,115 @@ serve(async (req) => {
       );
     }
 
-    // 6. Validate task & language
     const rawTask = body.task;
     if (typeof rawTask !== 'string' || !(TASKS as readonly string[]).includes(rawTask)) {
       return jsonResponse({ error: 'INVALID_TASK', message: 'نوع المهمة غير مدعوم.' }, 400);
     }
     const task = rawTask as AiAssistTask;
     const language = pickEnum(body.language, LANGUAGES, 'ar');
+
+    // 4. Authenticate user (public guests are permitted for 'translate' with strict IP rate limit)
+    const authHeader = req.headers.get('Authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.replace('Bearer ', '').trim() : '';
+    let user: { id: string } | null = null;
+
+    if (token && token !== supabaseAnonKey && supabaseUrl && supabaseAnonKey) {
+      const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false },
+      });
+      const {
+        data: { user: authedUser },
+        error: authErr,
+      } = await userClient.auth.getUser();
+      if (!authErr && authedUser) {
+        user = authedUser;
+      } else if (task !== 'translate') {
+        return jsonResponse(
+          {
+            error: 'AUTH_REQUIRED',
+            message: 'انتهت جلسة الدخول أو غير صالحة. يرجى تسجيل الدخول مجدداً.',
+          },
+          401
+        );
+      }
+    }
+
+    if (!user && task !== 'translate') {
+      return jsonResponse(
+        {
+          error: 'AUTH_REQUIRED',
+          message: 'يرجى تسجيل الدخول بحسابك لاستخدام المساعد الذكي.',
+        },
+        401
+      );
+    }
+
+    // 5. Per-user burst rate limit (authenticated) or daily guest IP limit (translate)
+    if (user) {
+      const userBurst = checkSlidingWindowBurst(
+        userBurstRequests,
+        user.id,
+        MAX_BURST_PER_USER_PER_MIN,
+        nowMs
+      );
+      if (!userBurst.allowed) {
+        return jsonResponse(
+          {
+            error: 'RATE_LIMITED',
+            retryAfterSeconds: userBurst.retryAfterSeconds,
+            message: 'تم إرسال عدة طلبات متتالية بسرعة. يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.',
+          },
+          429,
+          { 'Retry-After': String(userBurst.retryAfterSeconds) }
+        );
+      }
+
+      if (adminClient) {
+        try {
+          const { data: userRl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+            p_bucket: 'ai_assist_user',
+            p_key: user.id,
+            p_max_hits: MAX_BURST_PER_USER_PER_MIN,
+            p_window_seconds: 60,
+          });
+          if (userRl && userRl.allowed === false) {
+            return jsonResponse(
+              {
+                error: 'RATE_LIMITED',
+                retryAfterSeconds: userRl.retry_after_seconds || 60,
+                message: 'تم إرسال عدة طلبات متتالية بسرعة. يرجى الانتظار بضع ثوانٍ ثم إعادة المحاولة.',
+              },
+              429,
+              { 'Retry-After': String(userRl.retry_after_seconds || 60) }
+            );
+          }
+        } catch {
+          // Fallback to in-memory limiter
+        }
+      }
+    } else if (adminClient) {
+      try {
+        const { data: guestRl } = await adminClient.rpc('rpc_check_edge_rate_limit', {
+          p_bucket: 'ai_assist_guest_translate',
+          p_key: clientIp,
+          p_max_hits: 20,
+          p_window_seconds: 86400,
+        });
+        if (guestRl && guestRl.allowed === false) {
+          return jsonResponse(
+            {
+              error: 'QUOTA_EXCEEDED',
+              remainingToday: 0,
+              message: 'وصلت إلى الحد اليومي المجاني للزوار. سجّل الدخول للحصول على حصة أكبر.',
+            },
+            429
+          );
+        }
+      } catch {
+        // Fallback to IP burst limiter
+      }
+    }
 
     // 7. Per-task input validation BEFORE consuming quota
     let systemInstruction = '';
@@ -563,7 +591,7 @@ serve(async (req) => {
     let remainingToday = dailyLimit;
     const todayUtc = new Date().toISOString().slice(0, 10);
 
-    if (adminClient) {
+    if (adminClient && user) {
       quotaAdminClient = adminClient;
       quotaUserId = user.id;
       quotaFeature = task;

@@ -86,7 +86,7 @@ export async function callAiAssist<T>(
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData?.session?.access_token;
 
-    if (!accessToken) {
+    if (!accessToken && task !== 'translate') {
       return { ok: false, code: 'AUTH_REQUIRED' };
     }
 
@@ -95,7 +95,7 @@ export async function callAiAssist<T>(
       headers: {
         'Content-Type': 'application/json',
         apikey: supabaseAnonKey,
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${accessToken || supabaseAnonKey}`,
       },
       body: JSON.stringify({ task, ...payload }),
     });
