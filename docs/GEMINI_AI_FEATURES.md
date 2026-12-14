@@ -53,7 +53,7 @@ supabase functions deploy ai-assist
 supabase functions deploy analyze-plant
 
 # 3. Ensure GEMINI_API_KEY is configured (skip if already set)
-supabase secrets set GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+supabase secrets set GEMINI_API_KEY=<set-via-cli>
 
 # 4. (Optional) Configure extra CORS origins if hosting on a custom domain
 # supabase secrets set ALLOWED_ORIGINS="https://your-domain.example"
