@@ -28,7 +28,9 @@ import {
   AlertCircle,
   GraduationCap,
   Trees,
-  ShoppingBag
+  ShoppingBag,
+  Inbox,
+  Sprout
 } from 'lucide-react';
 import { useNafas } from '@/lib/store';
 import { nafasAuth } from '@/lib/auth/authService';
@@ -37,6 +39,8 @@ import { communityTreesService, CommunityTree, COMMUNITY_TREE_TYPES } from '@/li
 import { sanitizeTextInput } from '@/lib/security/inputSanitizer';
 import { WorkshopsAdminTab } from './WorkshopsAdminTab';
 import { StoreAdminTab } from './StoreAdminTab';
+import { SupportAdminTab } from './SupportAdminTab';
+import { CampaignsAdminTab } from './CampaignsAdminTab';
 import { 
   EnvironmentalReport, 
   ReportStatus, 
@@ -54,7 +58,7 @@ interface FounderCommandCenterProps {
 
 export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterProps) {
   const { refreshLiveData } = useNafas();
-  const [activeTab, setActiveTab] = useState<'reports' | 'store' | 'forest' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
+  const [activeTab, setActiveTab] = useState<'reports' | 'campaigns' | 'support' | 'store' | 'forest' | 'workshops' | 'staff' | 'outbox' | 'audit' | 'reset' | 'pin'>('reports');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   
   // Data states
@@ -420,6 +424,30 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                 {stats.submitted}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('campaigns')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'campaigns'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-emerald-800 hover:bg-white/60'
+            }`}
+          >
+            <Sprout className="w-3.5 h-3.5" />
+            <span>إدارة الحملات الميدانية</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('support')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'support'
+                ? 'bg-[#62467D] text-white shadow-sm'
+                : 'text-[#6B463B] hover:bg-white/60'
+            }`}
+          >
+            <Inbox className="w-3.5 h-3.5" />
+            <span>رسائل الدعم الفني</span>
           </button>
 
           <button
@@ -1154,6 +1182,14 @@ export function FounderCommandCenter({ isOpen, onClose }: FounderCommandCenterPr
                 </button>
               </form>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'campaigns' && <CampaignsAdminTab />}
+
+        {activeTab === 'support' && (
+          <div className="flex-1 overflow-y-auto p-6">
+            <SupportAdminTab />
           </div>
         )}
 

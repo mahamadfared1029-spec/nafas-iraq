@@ -297,17 +297,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Create Campaign (Organizers / Admins) */}
-            {isOrganizerOrAdmin && (
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-nafas-silt hover:bg-black text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all active:scale-95"
-              >
-                <PlusCircle className="w-4 h-4 text-emerald-400" />
-                <span>إنشاء حملة بيئية جديدة</span>
-              </button>
-            )}
-
             {/* Governorate Filter */}
             <div className="flex items-center gap-2 bg-nafas-sand border border-nafas-reed/15 rounded-xl px-3 py-1.5 shadow-sm">
               <MapPin className="w-4 h-4 text-nafas-blue" />
@@ -358,16 +347,16 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onViewCertificate, o
 
         {/* Campaign Cards Grid */}
         {filteredCampaigns.length === 0 ? (
-          <div className="bg-nafas-cream/60 rounded-3xl p-10 border border-nafas-walnut/20 text-center space-y-4 max-w-lg mx-auto">
-            <div className="w-16 h-16 rounded-full bg-nafas-walnut/10 text-nafas-walnut flex items-center justify-center mx-auto">
-              <Users className="w-8 h-8" />
+          <div className="bg-[#FAF8F2] rounded-3xl p-10 sm:p-12 border border-[#6B463B]/15 shadow-sm text-center space-y-4 max-w-xl mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-900/10 text-emerald-900 border border-emerald-900/15 flex items-center justify-center mx-auto">
+              <Sprout className="w-8 h-8" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-lg font-black text-nafas-ink">لا توجد حملات معلنة تطابق هذا التصفح</h3>
-              <p className="text-xs text-nafas-walnut font-medium leading-relaxed">
-                {selectedGovId !== 'all' || selectedType !== 'all'
-                  ? 'لم يتم تسجيل مبادرات معتمدة بهذا النوع والمحافظة حالياً. يمكنك تصفح كافة المبادرات أو اقتراح حملة جديدة.'
-                  : 'باب التطوع مفتوح للجميع. يتم اعتماد المبادرات الميدانية تباعاً والتأكد من خطط السلامة.'}
+            <div className="space-y-2">
+              <h3 className="text-base sm:text-lg font-black text-nafas-silt leading-relaxed">
+                لا توجد حملات ميدانية مفتوحة حالياً — ترقّب إعلان حملتنا القادمة قريباً
+              </h3>
+              <p className="text-xs text-nafas-neutral-slate leading-relaxed max-w-md mx-auto">
+                تُنشر هنا حصرياً الحملات الميدانية الرسمية المعتمدة من إدارة نَفَس فور تحديد موعد ونقطة التجمع وخطة السلامة الميدانية.
               </p>
             </div>
           </div>

@@ -360,7 +360,7 @@ export const NafasAssistantWidget: React.FC<NafasAssistantWidgetProps> = ({
   const avatarSrc = getAssetUrl('/brand/nafas-assistant.jpg');
 
   return (
-    <div className="fixed bottom-24 lg:bottom-6 left-4 sm:left-6 z-30 lg:z-40 font-arabic text-right">
+    <div className="fixed bottom-[5.75rem] lg:bottom-6 left-3 sm:left-6 z-30 lg:z-40 font-arabic text-right">
       {/* Chat Popup */}
       {isOpen && (
         <div
@@ -481,7 +481,7 @@ export const NafasAssistantWidget: React.FC<NafasAssistantWidgetProps> = ({
         onClick={() => setIsOpen(!isOpen)}
         aria-label="فتح مساعد نَفَس الذكي"
         title="اسأل مساعد نَفَس"
-        className="w-14 h-14 rounded-full bg-white border-2 border-nafas-silt shadow-xl hover:scale-105 active:scale-95 transition-transform overflow-hidden relative group"
+        className="w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white border-2 border-nafas-silt shadow-xl hover:scale-105 active:scale-95 transition-transform overflow-hidden relative group"
       >
         <img
           src={avatarSrc}

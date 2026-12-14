@@ -341,6 +341,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     return '';
   });
   const [showMapSettings, setShowMapSettings] = useState(false);
+  const [emptyChipDismissed, setEmptyChipDismissed] = useState(false);
   const [tokenInput, setTokenInput] = useState(mapboxToken);
   const [tokenSavedToast, setTokenSavedToast] = useState(false);
 
@@ -357,59 +358,109 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
     }
 
     let layer: any = null;
+    let esriErrorCount = 0;
+
+    const activateReliableFallback = () => {
+      if (!map) return;
+      if (tileLayerRef.current) {
+        try {
+          map.removeLayer(tileLayerRef.current);
+        } catch {}
+      }
+      if (labelsLayerRef.current) {
+        try {
+          map.removeLayer(labelsLayerRef.current);
+        } catch {}
+        labelsLayerRef.current = null;
+      }
+      const fallback = L.tileLayer(
+        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        {
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+          subdomains: 'abcd',
+          maxZoom: 19,
+        }
+      );
+      fallback.on('tileerror', () => {
+        try {
+          map.removeLayer(fallback);
+        } catch {}
+        const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+          maxZoom: 19,
+        });
+        osm.addTo(map);
+        tileLayerRef.current = osm;
+      });
+      fallback.addTo(map);
+      tileLayerRef.current = fallback;
+    };
 
     if (provider === 'streets') {
-      // 1. OpenStreetMap Free Standard Community Tiles
-      layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-      });
+      // 1. Crisp Readable Voyager / OpenStreetMap Tiles
+      layer = L.tileLayer(
+        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        {
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+          subdomains: 'abcd',
+          maxZoom: 19,
+        }
+      );
     } else if (provider === 'topo') {
-      // 2. High-Resolution ESRI World Topo Map (Free, Elevation, Contours & Terrain)
+      // 2. High-Resolution ESRI World Topo Map with automatic fallback
       layer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, USGS, Intermap, and the GIS Community',
+        attribution: 'Tiles &copy; Esri &mdash; GIS Community',
         maxZoom: 19,
         crossOrigin: true
+      });
+      layer.on('tileerror', () => {
+        esriErrorCount += 1;
+        if (esriErrorCount === 3) activateReliableFallback();
       });
     } else if (provider === 'mapbox') {
       const rawToken = (token || mapboxToken || '').trim();
       const activeToken = /^[A-Za-z0-9._-]{10,256}$/.test(rawToken) ? rawToken : '';
       if (activeToken) {
-        // High-resolution Mapbox Satellite Streets
         layer = L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/{z}/{x}/{y}?access_token=${encodeURIComponent(activeToken)}`, {
-          attribution: '&copy; <a href="https://www.mapbox.com/">Mapbox</a> &copy; OpenStreetMap',
+          attribution: '&copy; Mapbox &copy; OpenStreetMap',
           maxZoom: 19,
           tileSize: 512,
           zoomOffset: -1
         });
       } else {
-        // High-resolution ESRI Satellite fallback
         layer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
           attribution: 'Tiles &copy; Esri &mdash; World Imagery',
           maxZoom: 19,
           crossOrigin: true
         });
+        layer.on('tileerror', () => {
+          esriErrorCount += 1;
+          if (esriErrorCount === 3) activateReliableFallback();
+        });
       }
     } else {
-      // Default: High-Resolution ESRI World Imagery (Authentic Satellite Imagery from Space)
+      // Default: High-Resolution ESRI World Imagery + Crisp Boundaries/Places Overlay + Automatic Voyager Fallback
       layer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        attribution: 'Tiles &copy; Esri, Maxar &amp; GIS Community',
         maxZoom: 19,
         crossOrigin: true
       });
 
-      // Clear Hybrid Vector Labels Overlay (Governorates, Cities, Places, Borders)
       const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
         pane: 'overlayPane',
-        opacity: 0.95,
+        opacity: 0.96,
         crossOrigin: true
       });
       labels.addTo(map);
       labelsLayerRef.current = labels;
 
       layer.on('tileerror', () => {
-        console.warn('Satellite tile fetch notice; resilient tile retry');
+        esriErrorCount += 1;
+        if (esriErrorCount === 3) {
+          console.warn('Esri satellite throttled/unavailable; switching to reliable fallback basemap');
+          activateReliableFallback();
+        }
       });
     }
 
@@ -639,19 +690,26 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
       if (!mapContainerRef.current || !isMounted) return;
 
-      // Centered on Iraq: 33.22, 44.0, zoom: 6.5
+      // Centered cleanly on Iraq [33.22, 43.68] with responsive mobile (390px) & desktop zoom
+      const isCompactMobile = typeof window !== 'undefined' && window.innerWidth < 640;
       const map = L.map(mapContainerRef.current, {
-        center: [33.22, 44.0],
-        zoom: 6.5,
-        minZoom: 5.5,
+        center: [33.22, 43.68],
+        zoom: isCompactMobile ? 5.6 : 6.4,
+        minZoom: 5.0,
         maxZoom: 18,
+        zoomSnap: 0.2,
         zoomControl: false,
       });
 
       leafletMapRef.current = map;
 
-      // Zoom control: positioned at bottomright to avoid obscuring top controls or markers
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
+      // Zoom control: positioned at topright on mobile / bottomright on desktop so bottom controls never collide
+      L.control.zoom({ position: isCompactMobile ? 'topright' : 'bottomright' }).addTo(map);
+      setTimeout(() => {
+        try {
+          map.invalidateSize();
+        } catch {}
+      }, 180);
 
       // Initialize basemap provider (CartoDB, OpenStreetMap, ESRI Satellite, or Mapbox)
       applyBasemapLayer(L, map, basemapProvider, mapboxToken);
@@ -1628,27 +1686,35 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
 
       </div>
 
-      {/* Zero State Alert Banner when no pins exist in production */}
-      {filteredPins.length === 0 && mapLayerMode === 'gis' && (
-        <div className="absolute top-28 sm:top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-auto max-w-sm w-[90%] bg-nafas-cream/95 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-nafas-walnut/30 shadow-xl text-center space-y-2 animate-in fade-in slide-in-from-top-2">
-          <div className="flex items-center justify-center gap-2">
-            <OrchidMotif variant="icon" size="sm" />
-            <h4 className="font-arabic font-extrabold text-xs sm:text-sm text-nafas-ink">بعدنا بالبداية... وأول تغيير يبدي منك.</h4>
+      {/* Compact Dismissible Notice Chip (never blocks center of Iraq map) */}
+      {filteredPins.length === 0 && mapLayerMode === 'gis' && !emptyChipDismissed && (
+        <div className="absolute top-3 right-3 z-[16] pointer-events-auto max-w-[265px] sm:max-w-xs bg-[#FAF8F2]/95 backdrop-blur-md rounded-2xl px-3 py-2 border border-[#6B463B]/25 shadow-lg flex items-center gap-2 text-right">
+          <OrchidMotif variant="icon" size="sm" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-bold text-[#222238] leading-snug">
+              لا توجد بلاغات موثّقة{selectedGovernorateId !== 'all' ? ' هنا' : ''} حالياً
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenReportModalWithCoords) {
+                  const currentGov = IRAQ_GOVERNORATES.find(g => g.id === selectedGovernorateId) || IRAQ_GOVERNORATES[0];
+                  onOpenReportModalWithCoords(currentGov.lat, currentGov.lng, currentGov.id);
+                }
+              }}
+              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-black text-[#C66F50] hover:underline"
+            >
+              <PlusCircle className="w-3 h-3" />
+              <span>أضف أول بلاغ ميداني</span>
+            </button>
           </div>
-          <p className="text-[11px] sm:text-xs text-nafas-walnut font-medium leading-relaxed">
-            ماكو بلاغات موثقة حالياً{selectedGovernorateId !== 'all' ? ' في هذه المحافظة' : ''}. إذا شفت مشكلة بيئية، دلّينا على مكانها لنبدأ المعالجة.
-          </p>
           <button
-            onClick={() => {
-              if (onOpenReportModalWithCoords) {
-                const currentGov = IRAQ_GOVERNORATES.find(g => g.id === selectedGovernorateId) || IRAQ_GOVERNORATES[0];
-                onOpenReportModalWithCoords(currentGov.lat, currentGov.lng, currentGov.id);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-nafas-copper text-white font-bold text-xs shadow hover:bg-nafas-copper/90 transition-colors"
+            type="button"
+            onClick={() => setEmptyChipDismissed(true)}
+            aria-label="إخفاء التنبيه"
+            className="p-1 rounded-full hover:bg-stone-200/70 text-stone-500 hover:text-stone-800 transition-colors shrink-0"
           >
-            <PlusCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>أضف أول بلاغ</span>
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -1656,7 +1722,7 @@ export const IraqEnvironmentalMap: React.FC<MapProps> = ({
       {/* 2. Map Container */}
       <div 
         ref={mapContainerRef} 
-        style={{ background: basemapProvider === 'satellite' ? '#0F172A' : '#DFD5C0' }}
+        style={{ background: basemapProvider === 'satellite' ? '#172622' : '#EAE3D5' }}
         className="w-full flex-1 z-0 relative cursor-grab active:cursor-grabbing"
       />
 

@@ -253,13 +253,21 @@ export async function validateAndSanitizeImage(
  */
 export async function compressImageForAiAnalysis(
   file: File,
-  options: { maxBytes?: number; maxDimension?: number; quality?: number } = {}
+  options: {
+    maxPreCompressBytes?: number;
+    targetMaxBytes?: number;
+    maxBytes?: number;
+    maxDimension?: number;
+    quality?: number;
+  } = {}
 ): Promise<CompressedAiImageResult> {
+  const maxPreCompressBytes = options.maxPreCompressBytes ?? 20 * 1024 * 1024; // Allow up to 20MB raw phone camera photos before Canvas compression
+  const targetMaxBytes = options.targetMaxBytes ?? 390 * 1024; // Target < 400KB after compression
   const maxBytes = options.maxBytes ?? MAX_IMAGE_UPLOAD_BYTES;
   const maxDimension = options.maxDimension ?? 1024;
-  const quality = options.quality ?? 0.84;
+  const quality = options.quality ?? 0.78;
 
-  const syncCheck = validateImageFileSync(file, maxBytes);
+  const syncCheck = validateImageFileSync(file, Math.max(maxBytes, maxPreCompressBytes));
   if (!syncCheck.valid) {
     throw new Error(syncCheck.error || 'ملف الصورة غير صالح.');
   }
@@ -313,14 +321,45 @@ export async function compressImageForAiAnalysis(
         }
 
         ctx.drawImage(img, 0, 0, width, height);
-        const compressedUrl = canvas.toDataURL('image/jpeg', quality);
+        let compressedUrl = canvas.toDataURL('image/jpeg', quality);
         if (!compressedUrl.startsWith('data:image/jpeg;base64,')) {
           reject(new Error('فشل ترميز الصورة المضغوطة.'));
           return;
         }
 
-        const base64 = compressedUrl.split(',')[1] || '';
-        const estimatedBytes = Math.floor((base64.length * 3) / 4);
+        let base64 = compressedUrl.split(',')[1] || '';
+        let estimatedBytes = Math.floor((base64.length * 3) / 4);
+
+        // Second-pass adaptive compression if dense foliage still exceeds targetMaxBytes (< 400KB)
+        if (estimatedBytes > targetMaxBytes) {
+          const secondUrl = canvas.toDataURL('image/jpeg', Math.min(0.62, quality));
+          if (secondUrl.startsWith('data:image/jpeg;base64,')) {
+            compressedUrl = secondUrl;
+            base64 = compressedUrl.split(',')[1] || '';
+            estimatedBytes = Math.floor((base64.length * 3) / 4);
+          }
+        }
+
+        if (estimatedBytes > targetMaxBytes && (width > 800 || height > 800)) {
+          const scale = 800 / Math.max(width, height);
+          const w2 = Math.max(1, Math.round(width * scale));
+          const h2 = Math.max(1, Math.round(height * scale));
+          canvas.width = w2;
+          canvas.height = h2;
+          const ctx2 = canvas.getContext('2d');
+          if (ctx2) {
+            ctx2.drawImage(img, 0, 0, w2, h2);
+            const thirdUrl = canvas.toDataURL('image/jpeg', 0.65);
+            if (thirdUrl.startsWith('data:image/jpeg;base64,')) {
+              width = w2;
+              height = h2;
+              compressedUrl = thirdUrl;
+              base64 = compressedUrl.split(',')[1] || '';
+              estimatedBytes = Math.floor((base64.length * 3) / 4);
+            }
+          }
+        }
+
         if (!base64 || estimatedBytes > maxBytes) {
           reject(new Error('حجم الصورة بعد الضغط لا يزال كبيراً جداً. يرجى اختيار صورة أصغر.'));
           return;

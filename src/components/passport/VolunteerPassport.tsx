@@ -12,6 +12,8 @@ import { isSafeImageSrc } from '@/lib/security/inputSanitizer';
 import { nafasWorkshops } from '@/lib/workshops/workshopService';
 import { WorkshopCertificate } from '@/types/workshops';
 import { WorkshopCertificateCard } from '@/components/workshops/WorkshopCertificateCard';
+import { ImpactRewardsPanel } from '@/components/passport/ImpactRewardsPanel';
+import { getBotanicalRankProgress, nafasImpactRewards } from '@/lib/impact/impactRewardsService';
 import { useDirectionalSlide, useErrorShake } from '@/lib/ui/motionHacks';
 import { 
   UserCircle, 
@@ -30,7 +32,9 @@ import {
   Camera,
   Pencil,
   Trash2,
-  Loader2
+  Loader2,
+  Gift,
+  Trophy
 } from 'lucide-react';
 
 interface PassportProps {
@@ -45,13 +49,14 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   onSelectCertificate
 }) => {
   const { passport, campaigns, userRegisteredCampaignIds, cancelCampaignRegistration, t } = useNafas();
-  const [activeTab, setActiveTab] = useState<'overview' | 'registered' | 'certificates'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'rewards' | 'leaderboard' | 'registered' | 'certificates'>('overview');
   const [liveRegistrations, setLiveRegistrations] = useState<UserRegistration[]>([]);
   const [liveCertificates, setLiveCertificates] = useState<IssuedCertificate[]>([]);
   const [workshopCertificates, setWorkshopCertificates] = useState<WorkshopCertificate[]>([]);
   const [selectedWorkshopCert, setSelectedWorkshopCert] = useState<WorkshopCertificate | null>(null);
   const [loading, setLoading] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => nafasAuth.getCurrentUser());
+  const [liveImpactPoints, setLiveImpactPoints] = useState<number>(() => nafasAuth.getCurrentUser()?.points ?? 0);
 
   // Inline Profile Edit Modal state
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
@@ -66,8 +71,8 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
   const [profileSuccessToast, setProfileSuccessToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { shakeClassName: profileShakeClass, shakeKey: profileShakeKey } = useErrorShake(profileError);
-  const tabIdx = activeTab === 'overview' ? 0 : activeTab === 'registered' ? 1 : 2;
-  const tabSlideClass = useDirectionalSlide(tabIdx);
+  const tabIdx = ['overview', 'rewards', 'leaderboard', 'registered', 'certificates'].indexOf(activeTab);
+  const tabSlideClass = useDirectionalSlide(tabIdx >= 0 ? tabIdx : 0);
 
   useEffect(() => {
     setAuthUser(nafasAuth.getCurrentUser());
@@ -206,11 +211,13 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
       Promise.all([
         nafasCampaigns.getUserRegistrations(),
         nafasCampaigns.getUserCertificates(),
-        nafasWorkshops.getMyWorkshopCertificates()
-      ]).then(([regs, certs, wCerts]) => {
+        nafasWorkshops.getMyWorkshopCertificates(),
+        nafasImpactRewards.getMyLivePoints(authUser?.points ?? 0)
+      ]).then(([regs, certs, wCerts, pts]) => {
         if (regs) setLiveRegistrations(regs);
         if (certs && certs.length > 0) setLiveCertificates(certs);
         if (wCerts) setWorkshopCertificates(wCerts);
+        if (typeof pts === 'number') setLiveImpactPoints(pts);
       }).catch(err => {
         console.warn('Passport sync notice:', err);
       }).finally(() => {
@@ -255,7 +262,7 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center border-b border-nafas-reed/15 bg-nafas-sand/50 px-6 pt-3 text-xs font-bold gap-3">
+        <div className="flex items-center overflow-x-auto border-b border-nafas-reed/15 bg-nafas-sand/50 px-6 pt-3 text-xs font-bold gap-3 whitespace-nowrap">
           <button
             onClick={() => setActiveTab('overview')}
             className={`pb-3 px-2 border-b-2 transition-all ${
@@ -264,7 +271,31 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 : 'border-transparent text-nafas-neutral-slate hover:text-nafas-silt'
             }`}
           >
-            نظرة عامة والأثر الميداني
+            نظرة عامة والرتبة
+          </button>
+
+          <button
+            onClick={() => setActiveTab('rewards')}
+            className={`pb-3 px-2 border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === 'rewards'
+                ? 'border-[#113830] text-[#113830]'
+                : 'border-transparent text-nafas-neutral-slate hover:text-nafas-silt'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5 text-[#B6934C]" />
+            <span>استبدال النقاط</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('leaderboard')}
+            className={`pb-3 px-2 border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === 'leaderboard'
+                ? 'border-[#113830] text-[#113830]'
+                : 'border-transparent text-nafas-neutral-slate hover:text-nafas-silt'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#B6934C]" />
+            <span>لوحة شرف المحافظات</span>
           </button>
 
           <button
@@ -407,15 +438,24 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                         رصيد نقاط الأثر (الموثقة)
                       </span>
                       <span className="text-3xl font-black font-mono text-nafas-blue">
-                        {passport.points}
+                        <RollingNumber value={liveImpactPoints} />
                       </span>
-                      <span className="text-[10px] text-emerald-700 block mt-0.5 font-bold">
-                        مستحق للمكافآت المجتمعية
+                      <span className="text-[10px] text-emerald-800 block mt-0.5 font-bold">
+                        {getBotanicalRankProgress(liveImpactPoints).currentRank.emoji}{' '}
+                        {getBotanicalRankProgress(liveImpactPoints).currentRank.titleAr}
                       </span>
                     </div>
                   </div>
                 );
               })()}
+
+              {/* Living Botanical Ranks, Animated Progress Bar & How to Earn Points */}
+              <ImpactRewardsPanel
+                initialPoints={liveImpactPoints}
+                mode="rank_summary_only"
+                onPointsUpdated={setLiveImpactPoints}
+                onOpenRewardsTab={() => setActiveTab('rewards')}
+              />
 
               {/* 4 Core Quantitative Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -493,6 +533,23 @@ export const VolunteerPassport: React.FC<PassportProps> = ({
                 </p>
               </div>
             </div>
+          )}
+
+          {/* TAB: REWARDS REDEMPTION */}
+          {activeTab === 'rewards' && (
+            <ImpactRewardsPanel
+              initialPoints={liveImpactPoints}
+              mode="rewards_only"
+              onPointsUpdated={setLiveImpactPoints}
+            />
+          )}
+
+          {/* TAB: GOVERNORATE LEADERBOARD */}
+          {activeTab === 'leaderboard' && (
+            <ImpactRewardsPanel
+              initialPoints={liveImpactPoints}
+              mode="leaderboard_only"
+            />
           )}
 
           {/* TAB 2: REGISTERED UPCOMING CAMPAIGNS */}

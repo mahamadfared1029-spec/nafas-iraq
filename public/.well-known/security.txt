@@ -1,4 +1,4 @@
-Contact: mailto:hbb56185@gmail.com
+Contact: https://mahamadfared1029-spec.github.io/nafas-iraq/
 Contact: https://github.com/mahamadfared1029-spec/nafas-iraq/security/advisories/new
 Expires: 2027-11-24T00:00:00.000Z
 Preferred-Languages: ar, en, ku

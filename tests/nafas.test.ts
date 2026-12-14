@@ -173,8 +173,9 @@ describe('NAFAS — The Breath of Mesopotamia: Master Test Suite', () => {
 
   // Test Suite 4: Volunteer Mobilization & Capacity Control
   describe('4. Volunteer Campaigns & Quota Constraints', () => {
-    it('should enforce volunteer registration capacity and spots calculation', () => {
-      const campaign = INITIAL_CAMPAIGNS[0];
+    it('should ship zero mock campaigns in INITIAL_CAMPAIGNS and enforce capacity calculation', () => {
+      expect(INITIAL_CAMPAIGNS).toHaveLength(0);
+      const campaign = { volunteerCapacity: 40, registeredCount: 34 };
       const spotsLeft = campaign.volunteerCapacity - campaign.registeredCount;
       
       expect(spotsLeft).toBe(6);

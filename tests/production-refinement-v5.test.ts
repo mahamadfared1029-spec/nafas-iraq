@@ -75,13 +75,14 @@ describe('NAFAS Master Prompt V5 — Production Refinement Verification Suite', 
       expect(activeVolunteers).toBe(0);
     });
 
-    it('should contain the approved welcoming Arabic zero-state text', () => {
+    it('should contain the compact dismissible Arabic zero-state notice chip without blocking center overlay', () => {
       const mapPath = path.resolve(__dirname, '../src/components/map/IraqEnvironmentalMap.tsx');
       const mapSrc = fs.readFileSync(mapPath, 'utf-8');
 
-      expect(mapSrc).toContain('بعدنا بالبداية... وأول تغيير يبدي منك.');
-      expect(mapSrc).toContain('ماكو بلاغات موثقة حالياً');
-      expect(mapSrc).toContain('أضف أول بلاغ');
+      expect(mapSrc).not.toContain('بعدنا بالبداية... وأول تغيير يبدي منك.');
+      expect(mapSrc).toContain('لا توجد بلاغات موثّقة');
+      expect(mapSrc).toContain('أضف أول بلاغ ميداني');
+      expect(mapSrc).toContain('emptyChipDismissed');
     });
   });
 

@@ -225,17 +225,24 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <div className="absolute left-0 sm:right-auto mt-2 w-72 bg-nafas-ivory border border-nafas-reed/40 rounded-2xl shadow-xl p-3 z-50 text-right animate-in fade-in slide-in-from-top-1">
                 <div className="flex items-center justify-between pb-2 border-b border-nafas-reed/20 mb-2">
                   <span className="text-xs font-bold text-nafas-silt">آخر التنبيهات الميدانية</span>
-                  <span className="text-[10px] text-nafas-silt/60">2 جديدة</span>
+                  <span className="text-[10px] text-nafas-silt/60">مباشر</span>
                 </div>
                 <div className="space-y-2 text-xs">
-                  <div className="p-2 rounded-xl bg-nafas-sand/40 border border-nafas-reed/20">
-                    <p className="font-bold text-nafas-silt">تم توثيق رفع مخلفات الكرادة!</p>
-                    <p className="text-[11px] text-nafas-silt/80 mt-0.5">أكمل فريق شباب بغداد تنظيف 400 متر على ضفة دجلة.</p>
-                  </div>
-                  <div className="p-2 rounded-xl bg-nafas-sand/40 border border-nafas-reed/20">
-                    <p className="font-bold text-nafas-silt">حملة قادمة: شط العرب</p>
-                    <p className="text-[11px] text-nafas-silt/80 mt-0.5">تبدأ زوارق البصرة السبت المقبل في العشار.</p>
-                  </div>
+                  {campaigns.length > 0 ? (
+                    <div className="p-2 rounded-xl bg-nafas-sand/40 border border-nafas-reed/20">
+                      <p className="font-bold text-nafas-silt">{campaigns[0].titleAr}</p>
+                      <p className="text-[11px] text-nafas-silt/80 mt-0.5">
+                        {campaigns[0].meetingArea} — {campaigns[0].date}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-nafas-sand/40 border border-nafas-reed/20">
+                      <p className="font-bold text-nafas-silt">لا توجد حملات ميدانية مفتوحة حالياً</p>
+                      <p className="text-[11px] text-nafas-silt/80 mt-0.5">
+                        ترقّب إعلان حملتنا الميدانية القادمة من إدارة نَفَس قريباً.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

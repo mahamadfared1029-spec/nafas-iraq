@@ -86,13 +86,13 @@ class CampaignService {
           const { data, error } = await query;
 
           if (error || !data || data.length === 0) {
-            return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
+            return [];
           }
 
           return data.map(this.mapDbToCampaign);
         } catch (err) {
-          console.warn('Fallback to static campaigns:', err);
-          return this.filterStaticCampaigns(INITIAL_CAMPAIGNS, options);
+          console.warn('Campaigns query error:', err);
+          return [];
         }
       },
       { ttlMs: 30_000, staleMs: 120_000 }
@@ -128,6 +128,9 @@ class CampaignService {
     const user = nafasAuth.getCurrentUser();
     if (!user) {
       throw new Error('بيانات المستخدم غير متوفرة.');
+    }
+    if (user.role !== 'admin' && user.role !== 'super_admin') {
+      throw new Error('إنشاء وإدارة الحملات الميدانية مقتصر حصرياً على مشرفي نَفَس المعتمدين.');
     }
 
     if (!isSupabaseConfigured()) {
@@ -192,6 +195,112 @@ class CampaignService {
         ? 'تم حفظ مسودة الحملة بنجاح.' 
         : 'تم نشر الحملة البيئية وإتاحتها لتسجيل المتطوعين!'
     };
+  }
+
+  /**
+   * List all campaigns (including drafts/cancelled) for Admin CRUD Manager
+   */
+  public async listAllCampaignsForAdmin(): Promise<VolunteerCampaign[]> {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('campaigns')
+      .select('*')
+      .order('campaign_date', { ascending: false })
+      .limit(200);
+
+    if (error || !data) {
+      throw new Error(error?.message || 'فشل جلب قائمة الحملات للإدارة.');
+    }
+    return data.map(this.mapDbToCampaign);
+  }
+
+  /**
+   * Update campaign fields / publish-unpublish status (Verified Admin AAL2 only)
+   */
+  public async updateCampaignAsAdmin(
+    campaignId: string,
+    updates: {
+      titleAr?: string;
+      descriptionAr?: string;
+      campaignType?: CampaignType;
+      governorateId?: string;
+      meetingArea?: string;
+      date?: string;
+      startTime?: string;
+      durationHours?: number;
+      volunteerCapacity?: number;
+      targetTrees?: number;
+      wasteCollectedKg?: number;
+      status?: CampaignStatus;
+    }
+  ): Promise<void> {
+    const user = nafasAuth.getCurrentUser();
+    if (!user || (user.role !== 'admin' && user.role !== 'super_admin')) {
+      throw new Error('صلاحية المشرف المعتمد مطلوبة لتعديل الحملات.');
+    }
+    const supabase = getSupabaseClient();
+    const patch: Record<string, unknown> = {};
+    if (updates.titleAr !== undefined) patch.title_ar = sanitizeAndTrim(updates.titleAr, 140);
+    if (updates.descriptionAr !== undefined) patch.description_ar = sanitizeAndTrim(updates.descriptionAr, 1500, true);
+    if (updates.campaignType !== undefined) patch.campaign_type = updates.campaignType;
+    if (updates.governorateId !== undefined) patch.governorate_id = updates.governorateId;
+    if (updates.meetingArea !== undefined) patch.meeting_area = sanitizeAndTrim(updates.meetingArea, 200);
+    if (updates.date !== undefined) patch.campaign_date = updates.date;
+    if (updates.startTime !== undefined) patch.start_time = sanitizeAndTrim(updates.startTime, 30);
+    if (updates.durationHours !== undefined) patch.duration_hours = updates.durationHours;
+    if (updates.volunteerCapacity !== undefined) patch.volunteer_capacity = updates.volunteerCapacity;
+    if (updates.targetTrees !== undefined) patch.target_trees = updates.targetTrees;
+    if (updates.wasteCollectedKg !== undefined) patch.waste_collected_kg = updates.wasteCollectedKg;
+    if (updates.status !== undefined) patch.status = updates.status;
+
+    const { error } = await supabase.from('campaigns').update(patch).eq('id', campaignId);
+    if (error) {
+      throw new Error(`فشل تحديث الحملة: ${error.message}`);
+    }
+    nafasCache.invalidate('campaigns:');
+  }
+
+  /**
+   * Delete campaign (Verified Admin AAL2 only)
+   */
+  public async deleteCampaignAsAdmin(campaignId: string): Promise<void> {
+    const user = nafasAuth.getCurrentUser();
+    if (!user || (user.role !== 'admin' && user.role !== 'super_admin')) {
+      throw new Error('صلاحية المشرف المعتمد مطلوبة لحذف الحملات.');
+    }
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.from('campaigns').delete().eq('id', campaignId);
+    if (error) {
+      throw new Error(`فشل حذف الحملة: ${error.message}`);
+    }
+    nafasCache.invalidate('campaigns:');
+  }
+
+  /**
+   * View volunteer signups for a specific campaign (Verified Admin AAL2 only)
+   */
+  public async listCampaignSignupsForAdmin(campaignId: string): Promise<
+    Array<{
+      registrationId: string;
+      userId: string;
+      fullName: string;
+      governorate: string;
+      status: string;
+      attended: boolean;
+      verifiedHours: number;
+      registeredAt: string;
+    }>
+  > {
+    if (!isSupabaseConfigured()) return [];
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.rpc('rpc_admin_list_campaign_signups', {
+      p_campaign_id: campaignId,
+    });
+    if (error) {
+      throw new Error(`فشل جلب قائمة المتطوعين: ${error.message}`);
+    }
+    return Array.isArray(data) ? data : [];
   }
 
   /**
