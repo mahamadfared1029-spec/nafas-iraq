@@ -361,7 +361,7 @@ AS $$
     SELECT 1
     FROM public.impact_reward_redemptions
     WHERE user_id = p_user_id
-      AND reward_key = 'vip_pharmacy_30d'
+      AND reward_key = 'vip_pharmacy_30d' -- gitleaks:allow
       AND status IN ('issued', 'fulfilled')
       AND (expires_at IS NULL OR expires_at > NOW())
   );

@@ -48,7 +48,10 @@ tags = ["worker", "secret"]
 keywords = ["worker_secret"]
 
 [allowlist]
-description = "Global Allowlist for documentation templates, botanical dataset UUIDs, and static 3D HTML asset embeds"
+description = "Global Allowlist for documentation templates, botanical dataset UUIDs, static 3D HTML asset embeds, and impact reward catalog slugs"
+regexes = [
+  '''(vip_pharmacy_30d|real_tree_cv_letter|cert_50_off|store_10_off|free_qr_cert)'''
+]
 paths = [
   '''^\.env\.example$''',
   '''^scripts/secret-scan\.mjs$''',

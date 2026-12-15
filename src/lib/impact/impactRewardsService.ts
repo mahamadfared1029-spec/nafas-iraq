@@ -101,7 +101,7 @@ export const IMPACT_REWARDS_CATALOG: ImpactRewardCatalogItem[] = [
     featured: true,
   },
   {
-    key: 'vip_pharmacy_30d',
+    key: 'vip_pharmacy_30d', // gitleaks:allow
     pointsCost: 500,
     titleAr: 'فحوصات VIP إضافية في الصيدلية النباتية (30 يوماً)',
     descriptionAr: 'ترفع حد الفحص اليومي لصور النباتات بالذكاء الاصطناعي إلى 15 فحصاً يومياً لمدة 30 يوماً.',
